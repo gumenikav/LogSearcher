@@ -1,0 +1,43 @@
+add_library(log_files_provider STATIC
+    log_files_provider.cpp
+)
+
+target_include_directories(log_files_provider PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+
+include(FetchContent)
+FetchContent_Declare(
+  googletest
+  URL https://github.com/google/googletest/archive/refs/tags/v1.15.0.zip
+)
+FetchContent_MakeAvailable(googletest)
+
+enable_testing()
+
+add_executable(log_files_provider_test
+    log_files_provider_test.cpp
+)
+
+target_link_libraries(log_files_provider_test
+    PRIVATE
+        log_files_provider
+        GTest::gtest_main
+)
+
+# Чтобы бинарник теста (и другие артефакты) оказался прямо в корне сборочного каталога build.
+set_target_properties(log_files_provider_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+)
+set_target_properties(log_files_provider PROPERTIES
+    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
+    ARCHIVE_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+)
+
+include(GoogleTest)
+gtest_discover_tests(log_files_provider_test)
