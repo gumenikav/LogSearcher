@@ -23,7 +23,7 @@ public:
 
     /**
      * @brief Checks file compatibility for ANSI processing.
-     * @return false for UTF-16 LE/BE BOM files, true otherwise (including empty files).
+     * @return false for known UTF-16/UTF-32 BOM files, true otherwise (including empty files).
      */
     bool isValidFile(const std::filesystem::path& filePath) const override;
 
