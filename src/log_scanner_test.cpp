@@ -23,9 +23,9 @@ public:
     MOCK_METHOD(bool, isValidFile, (const std::filesystem::path& filePath), (const, override));
     MOCK_METHOD(std::vector<uint8_t>, encodePattern, (const std::string& pattern), (const, override));
     MOCK_METHOD(size_t, alignOffset, (size_t size), (const, override));
-    MOCK_METHOD(uint64_t, findLastDataOffset, (const MappedFileScanner& scanner), (const, override));
-    MOCK_METHOD(uint64_t, findDataStart, (const MappedFileScanner& scanner, uint64_t matchAbsoluteOffset), (const, override));
-    MOCK_METHOD(uint64_t, findDataEnd, (const MappedFileScanner& scanner, uint64_t matchAbsoluteOffset), (const, override));
+    MOCK_METHOD(uint64_t, findLastDataOffset, (MappedFileScanner& scanner), (const, override));
+    MOCK_METHOD(uint64_t, findDataStart, (MappedFileScanner& scanner, uint64_t matchAbsoluteOffset), (const, override));
+    MOCK_METHOD(uint64_t, findDataEnd, (MappedFileScanner& scanner, uint64_t matchAbsoluteOffset), (const, override));
     MOCK_METHOD(void, printData, (const unsigned char* data, size_t size, std::ostream& out), (const, override));
 };
 

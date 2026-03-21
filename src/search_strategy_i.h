@@ -77,7 +77,7 @@ public:
      * @param scanner The active file scanner.
      * @return The absolute offset pointing just after the last valid byte of data.
      */
-    virtual uint64_t findLastDataOffset(const MappedFileScanner& scanner) const = 0;
+    virtual uint64_t findLastDataOffset(MappedFileScanner& scanner) const = 0;
 
     /**
      * @brief Finds the logical start of a data block containing the match.
@@ -86,7 +86,7 @@ public:
      * @param absoluteOffset The absolute file offset where the pattern was found.
      * @return The absolute offset of the beginning of the data block.
      */
-    virtual uint64_t findDataStart(const MappedFileScanner& scanner, uint64_t absoluteOffset) const = 0;
+    virtual uint64_t findDataStart(MappedFileScanner& scanner, uint64_t absoluteOffset) const = 0;
 
     /**
      * @brief Finds the logical end of a data block containing the match.
@@ -95,7 +95,7 @@ public:
      * @param absoluteOffset The absolute file offset where the pattern was found.
      * @return The absolute offset of the end of the data block.
      */
-    virtual uint64_t findDataEnd(const MappedFileScanner& scanner, uint64_t absoluteOffset) const = 0;
+    virtual uint64_t findDataEnd(MappedFileScanner& scanner, uint64_t absoluteOffset) const = 0;
 
     /**
      * @brief Converts raw mapped bytes to a printable format and writes them to a stream.
