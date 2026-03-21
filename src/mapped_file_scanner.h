@@ -2,6 +2,7 @@
 #include <cstdint>
 #include <cstddef>
 #include <optional>
+#include <filesystem>
 #include <functional>
 #include <string>
 
@@ -49,10 +50,10 @@ public:
 
     /**
      * @brief Opens the file and initializes handles.
-     * @param filePath Null-terminated wide string containing the path to the file.
+     * @param filePath The path to the file.
      * @throws std::runtime_error if the file cannot be opened or mapped.
      */
-    explicit MappedFileScanner(const wchar_t* filePath);
+    explicit MappedFileScanner(const std::filesystem::path& filePath);
 
     /**
      * @brief Destroys the scanner, unmapping any active views and closing handles.

@@ -6,9 +6,13 @@ add_library(mapped_file_scanner STATIC
     mapped_file_scanner.cpp
 )
 
+add_library(log_scanner STATIC
+    log_scanner.cpp
+)
+
 target_include_directories(log_files_provider PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(reversed_file_reader PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 target_include_directories(mapped_file_scanner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+target_include_directories(log_scanner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
 
 include(FetchContent)
 FetchContent_Declare(
@@ -39,6 +43,18 @@ target_link_libraries(mapped_file_scanner_test
         GTest::gtest_main
 )
 
+add_executable(log_scanner_test
+    log_scanner_test.cpp
+)
+
+target_link_libraries(log_scanner_test
+    PRIVATE
+        log_scanner
+        mapped_file_scanner
+        GTest::gtest_main
+        GTest::gmock
+)
+
 # Чтобы бинарник теста (и другие артефакты) оказался прямо в корне сборочного каталога build.
 set_target_properties(log_files_provider_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
@@ -64,7 +80,16 @@ set_target_properties(mapped_file_scanner_test PROPERTIES
     RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
 )
 
+set_target_properties(log_scanner_test PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+)
+
 include(GoogleTest)
 gtest_discover_tests(log_files_provider_test)
 gtest_discover_tests(mapped_file_scanner_test)
+gtest_discover_tests(log_scanner_test)
 

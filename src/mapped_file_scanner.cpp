@@ -3,32 +3,18 @@
 #include <stdexcept>
 #include <sstream>
 
-namespace {
-    // Helper function to safely convert UTF-16 (wchar_t) to UTF-8 (char)
-    // exclusively used for formatting error messages.
-    std::string toUtf8String(const wchar_t* wstr) {
-        if (!wstr) return "";
-        int size_needed = WideCharToMultiByte(CP_UTF8, 0, wstr, -1, nullptr, 0, nullptr, nullptr);
-        if (size_needed <= 0) return "";
-        
-        std::string result(size_needed - 1, '\0'); // -1 to exclude the null terminator from std::string size
-        WideCharToMultiByte(CP_UTF8, 0, wstr, -1, &result[0], size_needed, nullptr, nullptr);
-        return result;
-    }
-}
-
 // ============================================================================
 // Constructor & Destructor
 // ============================================================================
 
-MappedFileScanner::MappedFileScanner(const wchar_t* filePath) {
-    if (!filePath) {
-        throw std::runtime_error("File path cannot be null");
+MappedFileScanner::MappedFileScanner(const std::filesystem::path& filePath) {
+    if (filePath.empty()) {
+        throw std::runtime_error("File path cannot be empty");
     }
 
     // Open file for reading
     fileHandle_ = CreateFileW(
-        filePath,
+        filePath.c_str(),
         GENERIC_READ,
         FILE_SHARE_READ,
         nullptr,
@@ -38,7 +24,7 @@ MappedFileScanner::MappedFileScanner(const wchar_t* filePath) {
     );
 
     if (fileHandle_ == INVALID_HANDLE_VALUE) {
-        throw std::runtime_error("Failed to open file: " + toUtf8String(filePath));
+        throw std::runtime_error("Failed to open file: " + filePath.string());
     }
 
     // Get file size
@@ -181,8 +167,12 @@ MappedFileScanner::Chunk MappedFileScanner::readChunkBackward(size_t chunkSize, 
     };
 
     // Update cursor for next backward read
-    uint64_t step = actualChunkSize > overlap ? actualChunkSize - overlap : 0;
-    currentOffset_ = currentOffset_ - step;
+    if (chunkStartOffset == 0) {
+        currentOffset_ = 0; // Мы уперлись в начало файла, дальше читать некуда
+    } else {
+        uint64_t step = actualChunkSize > overlap ? actualChunkSize - overlap : 0;
+        currentOffset_ = currentOffset_ - step;
+    }
 
     return result;
 }
@@ -209,8 +199,12 @@ MappedFileScanner::Chunk MappedFileScanner::readChunkForward(size_t chunkSize, s
     };
 
     // Update cursor for next forward read
-    uint64_t step = actualChunkSize > overlap ? actualChunkSize - overlap : 0;
-    currentOffset_ = currentOffset_ + step;
+    if (currentOffset_ + actualChunkSize >= fileSize_) {
+        currentOffset_ = fileSize_;
+    } else {
+        uint64_t step = actualChunkSize > overlap ? actualChunkSize - overlap : 0;
+        currentOffset_ = currentOffset_ + step;
+    }
 
     return result;
 }

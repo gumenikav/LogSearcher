@@ -36,8 +36,8 @@ protected:
     // Helper to quickly create a file and initialize the scanner
     std::unique_ptr<MappedFileScanner> makeScanner(const std::string& content) {
         auto filepath = createFile(content);
-        // Note: constructor requires wchar_t* for Windows API
-        return std::make_unique<MappedFileScanner>(filepath.wstring().c_str());
+        // Note: constructor requires std::filesystem::path
+        return std::make_unique<MappedFileScanner>(filepath);
     }
 };
 
@@ -51,7 +51,7 @@ protected:
 TEST_F(MappedFileScannerTest, ConstructorErrorHandling) {
     fs::path badPath = tempDir_ / "nonexistent.log";
     EXPECT_THROW({
-        MappedFileScanner scanner(badPath.wstring().c_str());
+        MappedFileScanner scanner(badPath);
     }, std::runtime_error);
 }
 
@@ -113,6 +113,26 @@ TEST_F(MappedFileScannerTest, ForwardReadingWithOverlap) {
     EXPECT_EQ(0, memcmp(chunk2.data, "HIJKLMNOP", 9));
 }
 
+// What: verifies forward reading correctly hits EOF and terminates 
+//       when remaining file size is smaller than the overlap.
+// Why: prevents infinite loops (step = 0) near the end of the file.
+// How: use a small file (5 bytes), request chunk 10, overlap 10.
+TEST_F(MappedFileScannerTest, ForwardReadingTerminatesWhenSmallerThanOverlap) {
+    auto scanner = makeScanner("12345"); // 5 bytes total
+    scanner->setOffset(0);
+
+    // Call 1: Offset 0. Remaining 5. Read 5.
+    Chunk chunk1 = scanner->readChunkForward(10, 10);
+    ASSERT_EQ(chunk1.size, 5);
+    EXPECT_EQ(chunk1.fileOffset, 0);
+    
+    // Call 2: The internal offset MUST have been updated to fileSize (5).
+    // If there is a bug, offset will still be 0 (step=0), returning size 5 again.
+    Chunk chunk2 = scanner->readChunkForward(10, 10);
+    EXPECT_EQ(chunk2.size, 0);
+    EXPECT_EQ(chunk2.data, nullptr);
+}
+
 // ============================================================================
 // 3. Backward Reading Tests
 // ============================================================================
@@ -152,6 +172,29 @@ TEST_F(MappedFileScannerTest, BackwardReadingWithOverlapAndBOF) {
     ASSERT_EQ(chunk2.size, 7);
     EXPECT_EQ(chunk2.fileOffset, 0);
     EXPECT_EQ(0, memcmp(chunk2.data, "Line1\nL", 7));
+}
+
+// What: verifies backward reading correctly hits 0 and terminates 
+//       when remaining file size is smaller than the overlap.
+// Why: prevents infinite loops (step = 0) near the beginning of the file.
+// How: use a small file (5 bytes), request chunk 10, overlap 10.
+TEST_F(MappedFileScannerTest, BackwardReadingTerminatesWhenSmallerThanOverlap) {
+    auto scanner = makeScanner("12345"); // 5 bytes total
+    scanner->setOffset(5);
+
+    // Call 1: We are at offset 5. Chunk size 10, overlap 10.
+    // It should read the whole file [0..5).
+    Chunk chunk1 = scanner->readChunkBackward(10, 10);
+    ASSERT_EQ(chunk1.size, 5);
+    EXPECT_EQ(chunk1.fileOffset, 0);
+    EXPECT_EQ(0, memcmp(chunk1.data, "12345", 5));
+
+    // Call 2: The internal offset MUST have been updated to 0.
+    // Therefore, the next call MUST return an empty chunk to break the loop.
+    // If there is a bug, currentOffset_ will still be 5 (or >0), and this will return size 5 again.
+    Chunk chunk2 = scanner->readChunkBackward(10, 10);
+    EXPECT_EQ(chunk2.size, 0);
+    EXPECT_EQ(chunk2.data, nullptr);
 }
 
 // ============================================================================

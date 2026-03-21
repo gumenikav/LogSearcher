@@ -1,0 +1,99 @@
+#include "log_scanner.h"
+
+#include "mapped_file_scanner.h"
+
+#include <algorithm>
+#include <iterator>
+#include <stdexcept>
+#include <utility>
+
+LogScanner::LogScanner(std::unique_ptr<ISearchStrategy> strategy, ScannerFactory scannerFactory, size_t chunkSize)
+    : strategy_(std::move(strategy)), scannerFactory_(std::move(scannerFactory)), chunkSize_(chunkSize) {}
+
+LogScanner::Result LogScanner::scan(const std::vector<std::filesystem::path>& files,
+                                    const std::string& pattern,
+                                    std::ostream& out) {
+    try {
+        const std::vector<uint8_t> targetBytes = strategy_->encodePattern(pattern);
+        if (targetBytes.empty()) {
+            out << "Error: encoded pattern is empty\n";
+            return Result::Error;
+        }
+
+        for (const auto& file : files) {
+            if (!strategy_->isValidFile(file)) {
+                continue;
+            }
+
+            const Result fileResult = processSingleFile(file, targetBytes, out);
+            if (fileResult == Result::Found) {
+                return Result::Found;
+            }
+            if (fileResult == Result::Error) {
+                return Result::Error;
+            }
+        }
+
+        return Result::NotFound;
+    } catch (const std::exception& e) {
+        out << "Error: " << e.what() << "\n";
+        return Result::Error;
+    } catch (...) {
+        out << "Error: unknown exception\n";
+        return Result::Error;
+    }
+}
+
+LogScanner::Result LogScanner::processSingleFile(const std::filesystem::path& filePath,
+                                                 const std::vector<uint8_t>& targetBytes,
+                                                 std::ostream& out) {
+    auto scanner = scannerFactory_(filePath);
+
+    const uint64_t lastDataOffset = strategy_->findLastDataOffset(*scanner);
+    scanner->setOffset(lastDataOffset);
+
+    size_t overlap = 0;
+    if (!targetBytes.empty()) {
+        overlap = strategy_->alignOffset(targetBytes.size() - 1);
+    }
+
+    while (true) {
+        auto chunk = scanner->readChunkBackward(chunkSize_, overlap);
+        if (chunk.size == 0) {
+            break;
+        }
+
+        const auto* chunkBegin = chunk.data;
+        const auto* chunkEnd = chunk.data + chunk.size;
+
+        const auto it = std::find_end(
+            chunkBegin,
+            chunkEnd,
+            targetBytes.begin(),
+            targetBytes.end());
+
+        if (it != chunkEnd) {
+            const uint64_t matchAbsoluteOffset =
+                chunk.fileOffset + static_cast<uint64_t>(std::distance(chunkBegin, it));
+            extractAndPrintRecord(*scanner, matchAbsoluteOffset, out);
+            return Result::Found;
+        }
+    }
+
+    return Result::NotFound;
+}
+
+void LogScanner::extractAndPrintRecord(MappedFileScanner& scanner,
+                                       uint64_t matchAbsoluteOffset,
+                                       std::ostream& out) {
+    const uint64_t startPos = strategy_->findDataStart(scanner, matchAbsoluteOffset);
+    const uint64_t endPos = strategy_->findDataEnd(scanner, matchAbsoluteOffset);
+
+    if (endPos <= startPos) {
+        return;
+    }
+
+    scanner.setOffset(startPos);
+    auto chunk = scanner.readChunkForward(static_cast<size_t>(endPos - startPos), 0);
+    strategy_->printData(chunk.data, chunk.size, out);
+}
