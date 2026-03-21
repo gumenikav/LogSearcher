@@ -55,7 +55,7 @@ protected:
 // BOM Detection Tests
 // ============================================================================
 
-// 1. Scenario "UTF-16LE BOM Accepted"
+// Scenario "UTF-16LE BOM Accepted"
 // What: validates that file with FF FE BOM is accepted by UTF-16LE strategy.
 // Why: this is the canonical and safest UTF-16LE file format.
 // How: create BOM-prefixed UTF-16LE content and expect true from isValidFile().
@@ -64,7 +64,7 @@ TEST_F(SearchStrategyUtf16LeTest, IsValidFile_AcceptsUtf16LeBom) {
     EXPECT_TRUE(strategy_.isValidFile(file));
 }
 
-// 2. Scenario "UTF-16BE BOM Rejected"
+// Scenario "UTF-16BE BOM Rejected"
 // What: verifies that FE FF BOM is not accepted by LE-only strategy.
 // Why: LE strategy must not silently process BE files with incompatible byte order.
 // How: create a BE BOM file and assert isValidFile() returns false.
@@ -74,7 +74,7 @@ TEST_F(SearchStrategyUtf16LeTest, IsValidFile_RejectsUtf16BeBom) {
     EXPECT_FALSE(strategy_.isValidFile(file));
 }
 
-// 3. Scenario "ANSI Rejected"
+// Scenario "ANSI Rejected"
 // What: checks that plain single-byte text is rejected.
 // Why: prevents false positives when ANSI files accidentally match UTF-16 shape.
 // How: create regular ASCII file and expect false.
@@ -83,7 +83,7 @@ TEST_F(SearchStrategyUtf16LeTest, IsValidFile_RejectsAnsi) {
     EXPECT_FALSE(strategy_.isValidFile(file));
 }
 
-// 4. Scenario "BOM-less UTF-16LE Accepted"
+// Scenario "BOM-less UTF-16LE Accepted"
 // What: validates BOM-less UTF-16LE input in LE two-byte layout.
 // Why: UTF-16LE files may legally omit BOM in some pipelines.
 // How: write LE pairs without BOM and expect true.
@@ -96,7 +96,7 @@ TEST_F(SearchStrategyUtf16LeTest, IsValidFile_AcceptsUtf16NoBomPureAscii) {
 // encodePattern Tests
 // ============================================================================
 
-// 5. Scenario "ASCII Pattern Encoding"
+// Scenario "ASCII Pattern Encoding"
 // What: verifies byte+0x00 conversion for ASCII pattern.
 // Why: scanner matching depends on exact UTF-16LE byte representation.
 // How: encode "ERROR" and compare with expected LE bytes.
@@ -106,7 +106,7 @@ TEST_F(SearchStrategyUtf16LeTest, EncodePattern_Utf16LeBasic) {
     EXPECT_EQ(encoded, expected);
 }
 
-// 6. Scenario "Empty Pattern Encoding"
+// Scenario "Empty Pattern Encoding"
 // What: ensures empty input produces empty encoded buffer.
 // Why: avoids accidental access and keeps engine behavior predictable.
 // How: encode empty string and assert result is empty.
@@ -115,7 +115,7 @@ TEST_F(SearchStrategyUtf16LeTest, EncodePattern_EmptyUtf16) {
     EXPECT_TRUE(encoded.empty());
 }
 
-// 7. Scenario "Non-ASCII Pattern Encoding"
+// Scenario "Non-ASCII Pattern Encoding"
 // What: verifies strategy output matches helper-produced LE pair layout.
 // Why: protects against regressions in byte expansion logic.
 // How: encode Cyrillic pattern and compare with utf16lePattern helper result.
@@ -130,7 +130,7 @@ TEST_F(SearchStrategyUtf16LeTest, EncodePattern_CyrillicUtf16) {
 // Complete Line Extraction
 // ============================================================================
 
-// 8. Scenario "Line Boundary Extraction"
+// Scenario "Line Boundary Extraction"
 // What: validates UTF-16LE line start/end location around a match.
 // Why: record extraction must return full logical line containing the pattern.
 // How: find offsets around "ERROR" and assert expected boundaries and block size.
@@ -158,7 +158,7 @@ TEST_F(SearchStrategyUtf16LeTest, CompleteLineExtraction_Utf16LeBom) {
 // Edge Cases UTF-16
 // ============================================================================
 
-// 9. Scenario "Trailing UTF-16 Zero Pairs"
+// Scenario "Trailing UTF-16 Zero Pairs"
 // What: verifies logical end trims trailing 0x00 0x00 code units.
 // Why: preallocated files may contain nullable tail that should not be scanned.
 // How: append two zero code units and expect reduced last-data offset.
@@ -172,7 +172,7 @@ TEST_F(SearchStrategyUtf16LeTest, TrailingNullsUtf16) {
     EXPECT_EQ(strategy_.findLastDataOffset(scanner), content.size() - 4);
 }
 
-// 10. Scenario "Surrogate Pair Payload"
+// Scenario "Surrogate Pair Payload"
 // What: ensures UTF-16 content with non-BMP-like bytes remains valid.
 // Why: strategy validation should not reject valid binary structure by codepoint shape.
 // How: create LE BOM file with surrogate-like bytes and assert validity.
@@ -186,7 +186,7 @@ TEST_F(SearchStrategyUtf16LeTest, SurrogatePairs) {
     EXPECT_TRUE(strategy_.isValidFile(file));
 }
 
-// 11. Scenario "Odd Tail Byte Robustness"
+// Scenario "Odd Tail Byte Robustness"
 // What: checks findDataStart behavior with intentionally odd-sized file tail.
 // Why: boundary search must stay stable under misaligned trailing noise.
 // How: append one extra byte after UTF-16LE content and verify start offset.

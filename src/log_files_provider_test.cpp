@@ -49,7 +49,7 @@ std::vector<std::string> LogFileProviderTest::GetFileNames(const std::vector<std
     return names;
 }
 
-// 1. Scenario "Ideal Logger"
+// Scenario "Ideal Logger"
 // What: verifies correct descending sorting by date for valid YYYYMMDD.log files
 // Why: ensures system prioritizes newest logs first as required by the provider contract
 // How: create three valid log files in shuffled order and assert sorted output is newest-first
@@ -63,7 +63,7 @@ TEST_F(LogFileProviderTest, IdealLoggerSortsDescending) {
     EXPECT_EQ(result, expected);
 }
 
-// 2. Scenario "Noise Pollution"
+// Scenario "Noise Pollution"
 // What: ensures non-matching filenames are ignored and exactly valid logs are selected
 // Why: the provider must filter out arbitrary files and extensions to avoid false positives
 // How: create a mix of valid and invalid names, expect only the valid name in result
@@ -83,7 +83,7 @@ TEST_F(LogFileProviderTest, NoisePollutionIgnoresInvalidFiles) {
     EXPECT_EQ(result, expected);
 }
 
-// 3. Scenario "Date Boundaries"
+// Scenario "Date Boundaries"
 // What: checks sorting with edge date boundaries across year-change and long history
 // Why: ensure chronological comparison works for old dates and the current date range
 // How: create earliest, boundary, and latest logs; expect ordering newest->oldest
@@ -97,7 +97,7 @@ TEST_F(LogFileProviderTest, DateBoundariesSortedCorrectly) {
     EXPECT_EQ(result, expected);
 }
 
-// 4. Scenario "Emptiness"
+// Scenario "Emptiness"
 // What: validates behavior when log directory exists but contains no files
 // Why: provider should return empty list instead of error or non-empty value
 // How: create empty temp directory and assert getFiles() returns empty
@@ -107,7 +107,7 @@ TEST_F(LogFileProviderTest, EmptinessReturnsEmptyVector) {
     EXPECT_TRUE(provider.getFiles().empty());
 }
 
-// 5. Scenario "Format Spoofing" (Edge case)
+// Scenario "Format Spoofing" (Edge case)
 // What: catches invalid filename formats that could mimic acceptable names
 // Why: strict format match must reject non-YYYYMMDD + .log patterns
 // How: create malformed names with wrong digit count and letters, assert no matches
@@ -122,7 +122,7 @@ TEST_F(LogFileProviderTest, FormatSpoofingIsIgnored) {
     EXPECT_TRUE(provider.getFiles().empty());
 }
 
-// 6. Scenario "Windows Case Insensitive Extension" (Edge case)
+// Scenario "Windows Case Insensitive Extension" (Edge case)
 // What: validates that .log extension matching is case-insensitive
 // Why: Windows filesystem extensions may come in mixed casing and should be accepted
 // How: create files with .LOG and .Log, assert both are returned sorted by date
@@ -136,7 +136,7 @@ TEST_F(LogFileProviderTest, WindowsCaseInsensitiveExtension) {
     EXPECT_EQ(result, expected);
 }
 
-// 7. Scenario "Missing Directory" (Error Handling)
+// Scenario "Missing Directory" (Error Handling)
 // What: ensures missing input directory doesn't throw and returns empty result
 // Why: robust behavior for unavailable log paths is required in production
 // How: use a non-existent subdirectory and verify getFiles() returns empty without exception

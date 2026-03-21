@@ -18,11 +18,17 @@ add_library(search_strategy_utf16le STATIC
     search_strategy_utf16le.cpp
 )
 
-target_include_directories(log_files_provider PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(mapped_file_scanner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(log_scanner PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(search_strategy_ansi PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
-target_include_directories(search_strategy_utf16le PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+set(STATIC_LIB_TARGETS
+    log_files_provider
+    mapped_file_scanner
+    log_scanner
+    search_strategy_ansi
+    search_strategy_utf16le
+)
+
+foreach(target IN LISTS STATIC_LIB_TARGETS)
+    target_include_directories(${target} PUBLIC ${CMAKE_CURRENT_SOURCE_DIR})
+endforeach()
 
 include(FetchContent)
 FetchContent_Declare(
@@ -99,14 +105,26 @@ target_link_libraries(log_scanner_ansi_integration_test
         GTest::gtest_main
 )
 
-# Чтобы бинарник теста (и другие артефакты) оказался прямо в корне сборочного каталога build.
-set_target_properties(log_files_provider_test PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+# Чтобы бинарники тестов оказались прямо в корне сборочного каталога build.
+set(TEST_TARGETS
+    log_files_provider_test
+    mapped_file_scanner_test
+    log_scanner_test
+    search_strategy_ansi_test
+    search_strategy_utf16le_test
+    log_scanner_ansi_integration_test
 )
+
+foreach(target IN LISTS TEST_TARGETS)
+    set_target_properties(${target} PROPERTIES
+        RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
+        RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+    )
+endforeach()
+
 set_target_properties(log_files_provider PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
     ARCHIVE_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
@@ -115,52 +133,8 @@ set_target_properties(log_files_provider PROPERTIES
     ARCHIVE_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
 )
 
-
-set_target_properties(mapped_file_scanner_test PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
-)
-
-set_target_properties(log_scanner_test PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
-)
-
-set_target_properties(search_strategy_ansi_test PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
-)
-
-set_target_properties(search_strategy_utf16le_test PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
-)
-
-set_target_properties(log_scanner_ansi_integration_test PROPERTIES
-    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
-    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
-)
-
 include(GoogleTest)
-gtest_discover_tests(log_files_provider_test)
-gtest_discover_tests(mapped_file_scanner_test)
-gtest_discover_tests(log_scanner_test)
-gtest_discover_tests(search_strategy_ansi_test)
-gtest_discover_tests(search_strategy_utf16le_test)
-gtest_discover_tests(log_scanner_ansi_integration_test)
+foreach(target IN LISTS TEST_TARGETS)
+    gtest_discover_tests(${target})
+endforeach()
 
