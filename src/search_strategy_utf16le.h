@@ -67,6 +67,5 @@ public:
 
 private:
     constexpr static size_t kUtf16CharBytes = 2;
-    size_t patternChunkSize_;
     size_t byteSearchChunkSize_;
 };

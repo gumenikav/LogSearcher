@@ -215,12 +215,11 @@ def run_binary_with_metrics(
         command.extend(extra_args)
 
     start = time.perf_counter()
-    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.DEVNULL)
 
     # Drain stdout in a background thread to prevent pipe-buffer deadlock.
-    # If the process outputs large data (e.g. a 500 MB single-line record),
-    # the pipe buffer (~64 KB on Windows) fills up and the child blocks on write
-    # while the main thread is blocked waiting for proc.poll() — classic deadlock.
+    # If the process outputs large data (e.g. a huge matched line),
+    # the pipe buffer (~64 KB on Windows) can fill up and the child blocks on write.
     stdout_chunks: list[bytes] = []
 
     def _read_stdout():

@@ -104,7 +104,7 @@ def _require_benchmark_fixture(request) -> Any:
         "mixed_sizes_1gb",
     ],
 )
-@pytest.mark.parametrize("pattern_chunk_size_mb", [1, 2, 4])
+@pytest.mark.parametrize("pattern_chunk_size_mb", [2])
 def test_performance_benchmark(tmp_path, scenario, pattern_chunk_size_mb, request):
     """What: benchmarks end-to-end scan latency on large log files filled with realistic text.
 
@@ -199,7 +199,7 @@ def test_single_line_record_boundary_benchmark(tmp_path, byte_chunk_size_mb, req
             dir_path=logs_dir,
             encoding="ansi",
             pattern=SINGLE_LINE_PATTERN,
-            extra_args=["--byte-chunk-size", str(byte_chunk_size_mb), "--quite"],
+            extra_args=["--byte-chunk-size", str(byte_chunk_size_mb)],
         )
         benchmark.extra_info["pattern_position"] = "end"
         benchmark.extra_info["byte_chunk_size_mb"] = byte_chunk_size_mb

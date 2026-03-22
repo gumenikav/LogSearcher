@@ -16,7 +16,7 @@
  * - byte_search_chunk_size is used for byte-boundary and tail scans.
  */
 struct ScanConfig {
-    size_t pattern_chunk_size = 1024 * 1024;
+    size_t pattern_chunk_size = 2 * 1024 * 1024;
     size_t byte_search_chunk_size = 32 * 1024 * 1024;
 };
 
@@ -26,6 +26,9 @@ struct ScanConfig {
 class LogScanner {
 public:
     using ScannerFactory = std::function<std::unique_ptr<MappedFileScanner>(const std::filesystem::path&)>;
+    using ReversePattern = std::vector<uint8_t>;
+    using ReverseSearcher = std::boyer_moore_horspool_searcher<ReversePattern::const_iterator>;
+
     /**
      * @brief Exit codes matching strict CLI requirements.
      */
@@ -74,7 +77,8 @@ private:
      * @return Result::Found, Result::NotFound, or Result::Error if an exception occurs.
      */
     Result processSingleFile(const std::filesystem::path& filePath, 
-                             const std::vector<uint8_t>& targetBytes, 
+                             const std::vector<uint8_t>& targetBytes,
+                             const ReverseSearcher& reverseSearcher,
                              std::ostream& out);
 
     /**

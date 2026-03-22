@@ -3,6 +3,7 @@
 #include "mapped_file_scanner.h"
 
 #include <algorithm>
+#include <functional>
 #include <iterator>
 #include <stdexcept>
 #include <utility>
@@ -31,6 +32,9 @@ LogScanner::Result LogScanner::scan(const std::vector<std::filesystem::path>& fi
             return Result::Error;
         }
 
+        const ReversePattern reversedPattern(targetBytes.rbegin(), targetBytes.rend());
+        const ReverseSearcher reverseSearcher(reversedPattern.begin(), reversedPattern.end());
+
         // Distinguish between:
         // 1. No log files found at all (empty directory) → NotFound (-1)
         // 2. Log files found but all have incompatible encoding → Error (-2)
@@ -40,14 +44,20 @@ LogScanner::Result LogScanner::scan(const std::vector<std::filesystem::path>& fi
         for (const auto& file : files) {
             // Skip files with incompatible encoding (wrong BOM, heuristic mismatch, etc.)
             // This is NOT an error — just skip and continue to next file.
-            if (!strategy_->isValidFile(file)) {
+            const bool isValid = strategy_->isValidFile(file);
+
+            if (!isValid) {
                 out << file.filename().string() << ": encoding mismatch, skipping\n";
                 continue;
             }
 
             compatibleFileProcessed = true;  // At least one file matched our encoding
 
-            const Result fileResult = processSingleFile(file, targetBytes, out);
+            const Result fileResult = processSingleFile(
+                file,
+                targetBytes,
+                reverseSearcher,
+                out);
             if (fileResult == Result::Found) {
                 return Result::Found;
             }
@@ -77,6 +87,7 @@ LogScanner::Result LogScanner::scan(const std::vector<std::filesystem::path>& fi
 
 LogScanner::Result LogScanner::processSingleFile(const std::filesystem::path& filePath,
                                                  const std::vector<uint8_t>& targetBytes,
+                                                 const ReverseSearcher& reverseSearcher,
                                                  std::ostream& out) {
     auto scanner = scannerFactory_(filePath);
 
@@ -96,14 +107,14 @@ LogScanner::Result LogScanner::processSingleFile(const std::filesystem::path& fi
 
         const auto* chunkBegin = chunk.data;
         const auto* chunkEnd = chunk.data + chunk.size;
+        const auto reverseBegin = std::make_reverse_iterator(chunkEnd);
+        const auto reverseEnd = std::make_reverse_iterator(chunkBegin);
 
-        const auto it = std::find_end(
-            chunkBegin,
-            chunkEnd,
-            targetBytes.begin(),
-            targetBytes.end());
+        // Use BMH on reversed data to get the last match in the original chunk.
+        const auto reverseMatch = std::search(reverseBegin, reverseEnd, reverseSearcher);
 
-        if (it != chunkEnd) {
+        if (reverseMatch != reverseEnd) {
+            const auto* it = reverseMatch.base() - static_cast<std::ptrdiff_t>(targetBytes.size());
             const uint64_t matchAbsoluteOffset =
                 chunk.fileOffset + static_cast<uint64_t>(std::distance(chunkBegin, it));
             extractAndPrintRecord(*scanner, matchAbsoluteOffset, out);

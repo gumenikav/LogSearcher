@@ -9,12 +9,10 @@
 #include <fstream>
 
 SearchStrategyAnsi::SearchStrategyAnsi(const ScanConfig& scanConfig)
-        : patternChunkSize_(scanConfig.pattern_chunk_size),
-            byteSearchChunkSize_(scanConfig.byte_search_chunk_size) {}
+    : byteSearchChunkSize_(scanConfig.byte_search_chunk_size) {}
 
 SearchStrategyAnsi::SearchStrategyAnsi(size_t chunkSize)
-        : patternChunkSize_(chunkSize),
-            byteSearchChunkSize_(chunkSize) {}
+    : byteSearchChunkSize_(chunkSize) {}
 
 // ============================================================================
 // Pattern / Alignment

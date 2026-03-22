@@ -174,7 +174,7 @@ ParsedArgs parseCommandLine(int argc, char* argv[]) {
  * - `--dir DIR` path to logs directory (default: `./logs`),
  * - `--encoding ENC` `ansi` or `utf16` (required),
  * - `--pattern PATTERN` search text (default: `Startup: MetaTrader 4 Server 4.00`),
- * - `--pattern-chunk-size MB` substring search window in MB (default: 1),
+ * - `--pattern-chunk-size MB` substring search window in MB (default: 2),
  * - `--byte-chunk-size MB` byte boundary search window in MB (default: 32).
  *
  * Errors are printed to `stdout` by requirement.

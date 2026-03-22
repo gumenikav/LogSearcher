@@ -67,7 +67,6 @@ public:
     void printData(const unsigned char* data, size_t size, std::ostream& out) const override;
 
 private:
-    size_t patternChunkSize_;
     size_t byteSearchChunkSize_;
 };
 

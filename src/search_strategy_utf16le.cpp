@@ -57,12 +57,10 @@ uint64_t firstRecordOffset(MappedFileScanner& scanner) {
 } // namespace
 
 SearchStrategyUtf16Le::SearchStrategyUtf16Le(const ScanConfig& scanConfig)
-        : patternChunkSize_(scanConfig.pattern_chunk_size),
-            byteSearchChunkSize_(scanConfig.byte_search_chunk_size) {}
+    : byteSearchChunkSize_(scanConfig.byte_search_chunk_size) {}
 
 SearchStrategyUtf16Le::SearchStrategyUtf16Le(size_t chunkSize)
-        : patternChunkSize_(chunkSize),
-            byteSearchChunkSize_(chunkSize) {}
+    : byteSearchChunkSize_(chunkSize) {}
 
 // ============================================================================
 // Pattern / Alignment
