@@ -42,6 +42,17 @@ bool looksLikeUtf16LeWithoutBom(std::ifstream& file) {
     return oddByteZeros > evenByteZeros && oddByteZeros * 2 >= pairCount;
 }
 
+uint64_t firstRecordOffset(MappedFileScanner& scanner) {
+    scanner.setOffset(0);
+    const auto head = scanner.readChunkForward(4, 0);
+
+    if (head.size >= 2 && detectBom(head.data, static_cast<std::streamsize>(head.size)) == KnownBom::Utf16Le) {
+        return 2;
+    }
+
+    return 0;
+}
+
 } // namespace
 
 SearchStrategyUtf16Le::SearchStrategyUtf16Le(size_t chunkSize)
@@ -142,7 +153,7 @@ uint64_t SearchStrategyUtf16Le::findDataStart(MappedFileScanner& scanner, uint64
         }
     }
 
-    return 0;
+    return firstRecordOffset(scanner);
 }
 
 uint64_t SearchStrategyUtf16Le::findDataEnd(MappedFileScanner& scanner, uint64_t absoluteOffset) const {

@@ -186,6 +186,52 @@ TEST_F(SearchStrategyUtf16LeTest, SurrogatePairs) {
     EXPECT_TRUE(strategy_.isValidFile(file));
 }
 
+// ============================================================================
+// First Record Start Offset (BOM vs. BOM-less)
+// ============================================================================
+
+// Scenario "First Line Start With BOM"
+// What: verifies that findDataStart returns offset 2 when pattern is in the first
+//       line of a BOM-prefixed UTF-16LE file.
+// Why: the BOM (FF FE) is not part of any logical record — if start falls back to
+//     file begin, it must land after the BOM, not at offset 0.
+// How: create a BOM+first-line file, call findDataStart with the pattern offset (2),
+//     and assert the returned start equals 2.
+TEST_F(SearchStrategyUtf16LeTest, FindDataStart_FirstLine_WithBom) {
+    auto content = utf16leBomText("ERROR: first\r\nSecond line\r\n");
+    // File layout: [0-1] FF FE | [2..] "ERROR: first\r\n..." in UTF-16LE
+    auto file = createFile("first_line_bom.log", content);
+    MappedFileScanner scanner(file);
+
+    const uint64_t patternOffset = 2; // "ERROR" begins right after the BOM
+    const uint64_t start = strategy_.findDataStart(scanner, patternOffset);
+
+    EXPECT_EQ(start, 2u); // must not include the BOM bytes in the extracted record
+}
+
+// Scenario "First Line Start Without BOM"
+// What: verifies that findDataStart returns offset 0 when the first-line pattern
+//       is in a BOM-less UTF-16LE file.
+// Why: without a BOM the logical record starts at byte 0; returning 2 would silently
+//     drop the first two bytes of the match line.
+// How: create a BOM-less UTF-16LE file whose pattern starts at offset 0, call
+//     findDataStart and assert the result is 0.
+TEST_F(SearchStrategyUtf16LeTest, FindDataStart_FirstLine_NoBom) {
+    auto content = utf16lePattern("ERROR: first\r\nSecond line\r\n");
+    // File layout: [0..] "ERROR: first\r\n..." in UTF-16LE, no BOM
+    auto file = createFile("first_line_nobom.log", content);
+    MappedFileScanner scanner(file);
+
+    const uint64_t patternOffset = 0; // "ERROR" starts at the very beginning
+    const uint64_t start = strategy_.findDataStart(scanner, patternOffset);
+
+    EXPECT_EQ(start, 0u); // no BOM to skip, record begins at file start
+}
+
+// ============================================================================
+// Edge Cases UTF-16
+// ============================================================================
+
 // Scenario "Odd Tail Byte Robustness"
 // What: checks findDataStart behavior with intentionally odd-sized file tail.
 // Why: boundary search must stay stable under misaligned trailing noise.
