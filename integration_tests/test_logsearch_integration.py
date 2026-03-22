@@ -27,7 +27,7 @@ def test_ansi_simple_match(tmp_path):
         custom_pattern=custom_pattern,
     )
 
-    returncode, stdout_bytes = run_binary(
+    returncode, stdout = run_binary(
         binary_path=BINARY_PATH,
         dir_path=logs_dir,
         encoding="ansi",
@@ -37,4 +37,4 @@ def test_ansi_simple_match(tmp_path):
     )
 
     assert returncode == 0
-    assert custom_pattern.encode("latin-1") in stdout_bytes
+    assert custom_pattern == stdout

@@ -45,7 +45,7 @@ class LogGenerator:
         return self._encode(line)
 
     def _pattern_line_bytes(self, line_num, custom_pattern):
-        line = f"{line_num} {self.filename}: {custom_pattern}\r\n"
+        line = f"{custom_pattern}\r\n"
         return self._encode(line)
 
     def generate(self, max_size_bytes, line_size_range=(100, 512), tail_zeros_cnt=0, custom_pattern=None, pattern_pos="middle", include_bom=None):
@@ -128,4 +128,4 @@ def run_binary(binary_path, dir_path, encoding, pattern, verbose=True, full_outp
             print(f"[{encoding.upper()}] STDOUT PREVIEW: {completed.stdout[:150]!r}...")
 
         print(f"[{encoding.upper()}] {"END"}")
-    return normalize_exit_code(completed.returncode), completed.stdout
+    return normalize_exit_code(completed.returncode), completed.stdout.decode("latin-1").strip()
