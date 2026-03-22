@@ -168,7 +168,7 @@ MappedFileScanner::Chunk MappedFileScanner::readChunkBackward(size_t chunkSize, 
 
     // Update cursor for next backward read
     if (chunkStartOffset == 0) {
-        currentOffset_ = 0; // Мы уперлись в начало файла, дальше читать некуда
+        currentOffset_ = 0; // Reached beginning of file, cannot read further backward
     } else {
         uint64_t step = actualChunkSize > overlap ? actualChunkSize - overlap : 0;
         currentOffset_ = currentOffset_ - step;

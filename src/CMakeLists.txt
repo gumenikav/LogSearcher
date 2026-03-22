@@ -117,7 +117,7 @@ target_link_libraries(log_scanner_utf16le_integration_test
         GTest::gtest_main
 )
 
-# Чтобы бинарники тестов оказались прямо в корне сборочного каталога build.
+# Put test binaries directly into the root of the build directory.
 set(TEST_TARGETS
     log_files_provider_test
     mapped_file_scanner_test

@@ -207,7 +207,7 @@ TEST_F(LogScannerTest, FindsPatternAcrossChunkBoundaries) {
     }))).WillOnce(Return(content.size()));
     EXPECT_CALL(*mockStrategy, alignOffset(4)).WillOnce(Return(4)); // overlap = 4
 
-    // Сhunk is 10, overlap is 4.
+    // Chunk is 10, overlap is 4.
     // Chunk 1: [10..20] -> "ROR67890" (Does not contain "ERROR")
     // Chunk 2: [10 - (10 - 4)] = [4..14] -> "5678ERROR" (BINGO!)
     // The match happens exactly because of the overlap!

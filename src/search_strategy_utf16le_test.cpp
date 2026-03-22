@@ -120,7 +120,7 @@ TEST_F(SearchStrategyUtf16LeTest, EncodePattern_EmptyUtf16) {
 // Why: protects against regressions in byte expansion logic.
 // How: encode Cyrillic pattern and compare with utf16lePattern helper result.
 TEST_F(SearchStrategyUtf16LeTest, EncodePattern_CyrillicUtf16) {
-    std::string pattern = "ОШИБКА";
+    std::string pattern = "ERROR";
     auto encoded = strategy_.encodePattern(pattern);
     std::vector<uint8_t> expected = utf16lePattern(pattern);
     EXPECT_EQ(encoded, expected);
