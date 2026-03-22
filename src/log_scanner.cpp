@@ -20,10 +20,21 @@ LogScanner::Result LogScanner::scan(const std::vector<std::filesystem::path>& fi
             return Result::Error;
         }
 
+        // Distinguish between:
+        // 1. No log files found at all (empty directory) → NotFound (-1)
+        // 2. Log files found but all have incompatible encoding → Error (-2)
+        const bool hasAnyFiles = !files.empty();
+        bool compatibleFileProcessed = false;  // Track if any file matched the encoding
+
         for (const auto& file : files) {
+            // Skip files with incompatible encoding (wrong BOM, heuristic mismatch, etc.)
+            // This is NOT an error — just skip and continue to next file.
             if (!strategy_->isValidFile(file)) {
+                out << file.filename().string() << ": encoding mismatch, skipping\n";
                 continue;
             }
+
+            compatibleFileProcessed = true;  // At least one file matched our encoding
 
             const Result fileResult = processSingleFile(file, targetBytes, out);
             if (fileResult == Result::Found) {
@@ -32,6 +43,15 @@ LogScanner::Result LogScanner::scan(const std::vector<std::filesystem::path>& fi
             if (fileResult == Result::Error) {
                 return Result::Error;
             }
+        }
+
+        // Logic:
+        // - No log files found at all → NotFound (-1)
+        // - Log files found but all have incompatible encoding → Error (-2)
+        // - Log files found with compatible encoding but no match → NotFound (-1)
+        if (hasAnyFiles && !compatibleFileProcessed) {
+            out << "Error: no files found with compatible encoding\n";
+            return Result::Error;
         }
 
         return Result::NotFound;

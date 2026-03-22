@@ -372,3 +372,256 @@ def test_logs_dir_very_long_path(tmp_path):
     assert returncode == -2
     assert "Log directory does not exist:" in stdout
 
+
+@pytest.mark.parametrize(
+    "param_encoding, real_encoding",
+    [
+        ("ansi", "utf16"),      # ANSI parameter + UTF-16 files! → -2 (all incompatible)
+        ("utf16", "ansi"),      # UTF-16 parameter + ANSI files! → -2 (all incompatible)
+        ("ansi", "mixed"),      # Mixed encodings in directory!
+    ],
+    ids=lambda param: f"param_{param[0]}_real_{param[1]}",
+)
+def test_encoding_mismatch(tmp_path, param_encoding, real_encoding):
+    """Test what happens when file encoding doesn't match search parameter encoding.
+    
+    When encodings mismatch:
+    - If ALL files are incompatible → -2 (configuration error)
+    - If SOME files are compatible (mixed) → -1/0 (skip incompatible, search compatible)
+    
+    Expected: encoding mismatch behavior
+    """
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    custom_pattern = "Startup: MetaTrader 4 Server 4.00"
+    
+    if real_encoding == "utf16":
+        # Create single UTF-16 file WITH pattern, search with ANSI → ALL incompatible!
+        generator = LogGenerator(logs_dir, "20260101.log", "utf16")
+        generator.generate(
+            max_size_bytes=10240,
+            custom_pattern=custom_pattern,
+            pattern_pos="middle",
+        )
+    elif real_encoding == "ansi":
+        # Create single ANSI file WITH pattern, search with UTF-16 → ALL incompatible!
+        generator = LogGenerator(logs_dir, "20260101.log", "ansi")
+        generator.generate(
+            max_size_bytes=10240,
+            custom_pattern=custom_pattern,
+            pattern_pos="middle",
+        )
+    elif real_encoding == "mixed":
+        # Create mixed: UTF-16 with pattern (20260102) + ANSI without pattern (20260101)
+        # When searching ANSI, UTF-16 file won't decode correctly, but ANSI file will be processed
+        gen_utf16 = LogGenerator(logs_dir, "20260102.log", "utf16")
+        gen_utf16.generate(
+            max_size_bytes=5120,
+            custom_pattern=custom_pattern,  # ← pattern is in UTF-16 file
+            pattern_pos="middle",
+        )
+        gen_ansi = LogGenerator(logs_dir, "20260101.log", "ansi")
+        gen_ansi.generate(
+            max_size_bytes=5120,
+            custom_pattern=None,  # ← no pattern in ANSI file
+            pattern_pos="middle",
+        )
+    
+    # Use mismatched encoding parameter
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding=param_encoding,  # ← Does NOT match file encoding!
+        pattern=custom_pattern,
+        verbose=True,
+    )
+    
+    if real_encoding == "mixed":
+        # Mixed: ANSI file is processed but has no pattern, UTF-16 file is skipped
+        # → NotFound (-1)
+        # Note: UTF-16 file will produce debug output like "20260102.log: encoding mismatch, skipping"
+        assert returncode == -1, f"Expected not found (-1), got {returncode}"
+        # stdout may contain debug messages about skipped files
+        if "skipping" not in stdout:
+            assert stdout == "", f"Expected empty output or skip messages, got: {stdout}"
+    else:
+        # Single file with ALL files incompatible → Error (-2)
+        # (We don't check the error message text since it may be decoded incorrectly
+        #  by the test harness depending on the encoding parameter)
+        assert returncode == -2, f"Expected error/all incompatible (-2), got {returncode}"
+
+
+def test_mixed_encodings_continue(tmp_path):
+    """Test that scanner continues processing when some files have mismatched encoding.
+    
+    Scenario:
+    - 20260101.log [ANSI] with pattern
+    - 20260102.log [UTF-16] without pattern (skip)
+    - Searching with --encoding=ansi
+    
+    Expected: Find pattern in ANSI file, skip UTF-16 file → returncode=0
+    """
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    custom_pattern = "STARTUP: MetaTrader 4 Server 4.00 FOUND"
+    
+    # File 1: ANSI with pattern
+    gen_ansi = LogGenerator(logs_dir, "20260101.log", "ansi")
+    gen_ansi.generate(
+        max_size_bytes=5120,
+        custom_pattern=custom_pattern,
+        pattern_pos="middle",
+    )
+    
+    # File 2: UTF-16 without pattern (will be skipped with debug message)
+    gen_utf16 = LogGenerator(logs_dir, "20260102.log", "utf16")
+    gen_utf16.generate(
+        max_size_bytes=5120,
+        custom_pattern=None,  # No pattern in UTF-16 file
+        pattern_pos="middle",
+    )
+    
+    # Search with ANSI parameter → should find pattern in file 1, skip file 2
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding="ansi",  # ← Only accepts ANSI
+        pattern=custom_pattern,
+        verbose=True,
+        full_output=True,
+    )
+    
+    # FOUND in ANSI file → returncode=0
+    assert returncode == 0, f"Expected found (0), got {returncode}"
+    # Output should contain the found pattern (and may have skip messages from UTF-16 file)
+    assert custom_pattern in stdout, f"Expected pattern '{custom_pattern}' in output, got: {stdout}"
+
+
+def test_mixed_encodings_ansi_search_no_ansi_files(tmp_path):
+    """Test that -2 is returned when no compatible files exist.
+    
+    Scenario:
+    - 20260101.log [UTF-16] with pattern
+    - 20260102.log [UTF-16] with pattern
+    - Searching with --encoding=ansi (NO ANSI files!)
+    
+    Expected: returncode=-2 (no compatible files), debug messages about skipped files
+    """
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    custom_pattern = "Startup: MetaTrader 4 Server 4.00"
+    
+    # Both files are UTF-16
+    for i, filename in enumerate(["20260101.log", "20260102.log"], 1):
+        gen = LogGenerator(logs_dir, filename, "utf16")
+        gen.generate(
+            max_size_bytes=5120,
+            custom_pattern=custom_pattern,
+            pattern_pos="middle",
+        )
+    
+    # Search with ANSI → no compatible files
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding="ansi",  # ← But all files are UTF-16!
+        pattern=custom_pattern,
+        verbose=True,
+    )
+    
+    # Should return error (-2) because no compatible files found
+    assert returncode == -2, f"Expected error (-2), got {returncode}"
+    # Output should contain error message or skip messages
+    assert "compatible" in stdout.lower() or "skipping" in stdout.lower()
+
+
+def test_mixed_encodings_pattern_in_utf16(tmp_path):
+    """Test that -1 returned when pattern is only in incompatible file.
+    
+    Scenario:
+    - 20260101.log [ANSI] without pattern
+    - 20260102.log [UTF-16] with pattern ← not compatible with ANSI search!
+    - Searching with --encoding=ansi
+    
+    Expected: Skip ANSI (no match), skip UTF-16 (incompatible) → returncode=-1
+    """
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    custom_pattern = "Startup: MetaTrader 4 Server 4.00"
+    
+    # File 1: ANSI without pattern
+    gen_ansi = LogGenerator(logs_dir, "20260101.log", "ansi")
+    gen_ansi.generate(max_size_bytes=5120, custom_pattern=None)
+    
+    # File 2: UTF-16 with pattern (incompatible with ANSI search)
+    gen_utf16 = LogGenerator(logs_dir, "20260102.log", "utf16")
+    gen_utf16.generate(
+        max_size_bytes=5120,
+        custom_pattern=custom_pattern,
+        pattern_pos="middle",
+    )
+    
+    # Search with ANSI
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding="ansi",  # ← pattern is in UTF-16 file!
+        pattern=custom_pattern,
+        verbose=True,
+    )
+    
+    # NOT FOUND (-1) because pattern is only in incompatible file
+    assert returncode == -1, f"Expected not found (-1), got {returncode}"
+    # stdout may contain debug messages about skipped UTF-16 file
+    if "skipping" not in stdout:
+        assert stdout == "", f"Expected empty output or skip messages, got: {stdout}"
+
+
+def test_mixed_encodings_multiple_compatible_files(tmp_path):
+    """Test finding pattern when multiple compatible files exist.
+    
+    Scenario:
+    - 20260101.log [ANSI] without pattern
+    - 20260102.log [UTF-16] without pattern (skip)
+    - 20260103.log [ANSI] with pattern ← found!
+    - Searching with --encoding=ansi
+    
+    Expected: returncode=0 (found in file 3)
+    """
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    custom_pattern = "ROTATION SUCCESS: MetaTrader 4 Server 4.00"
+    
+    # File 1: ANSI without pattern
+    gen1 = LogGenerator(logs_dir, "20260101.log", "ansi")
+    gen1.generate(max_size_bytes=5120)
+    
+    # File 2: UTF-16 without pattern (skip)
+    gen2 = LogGenerator(logs_dir, "20260102.log", "utf16")
+    gen2.generate(max_size_bytes=5120)
+    
+    # File 3: ANSI with pattern (found!)
+    gen3 = LogGenerator(logs_dir, "20260103.log", "ansi")
+    gen3.generate(
+        max_size_bytes=5120,
+        custom_pattern=custom_pattern,
+        pattern_pos="start",
+    )
+    
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding="ansi",
+        pattern=custom_pattern,
+        verbose=True,
+        full_output=True,
+    )
+    
+    assert returncode == 0
+    assert custom_pattern == stdout
+
