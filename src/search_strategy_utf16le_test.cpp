@@ -146,7 +146,7 @@ TEST_F(SearchStrategyUtf16LeTest, CompleteLineExtraction_Utf16LeBom) {
     const uint64_t end = strategy_.findDataEnd(scanner, patternOffset);
     
     EXPECT_EQ(start, 2 + 14);
-    EXPECT_EQ(end, 2 + 48);
+    EXPECT_EQ(end, 2 + 46);
     
     scanner.setOffset(start);
     size_t blockSize = end - start;

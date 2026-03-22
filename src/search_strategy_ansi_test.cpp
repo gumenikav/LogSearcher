@@ -185,8 +185,8 @@ TEST_F(SearchStrategyAnsiTest, FindDataEnd_PatternBeforeNewline) {
     auto file = createFile("end_before_newline.log", content);
 
     MappedFileScanner scanner(file);
-    // Newline is at offset 5; record end is expected as 6.
-    EXPECT_EQ(strategy_.findDataEnd(scanner, 0), 6);
+    // Newline is at offset 5; record end is expected before newline.
+    EXPECT_EQ(strategy_.findDataEnd(scanner, 0), 5);
 }
 
 TEST_F(SearchStrategyAnsiTest, FindDataEnd_PatternAtFileEnd) {
@@ -203,8 +203,8 @@ TEST_F(SearchStrategyAnsiTest, FindDataEnd_CRLFHandling) {
     auto file = createFile("end_crlf.log", content);
 
     MappedFileScanner scanner(file);
-    // CRLF sequence should produce end offset 7.
-    EXPECT_EQ(strategy_.findDataEnd(scanner, 0), 7);
+    // CRLF sequence should produce end offset before CR.
+    EXPECT_EQ(strategy_.findDataEnd(scanner, 0), 5);
 }
 
 // ============================================================================
@@ -221,14 +221,14 @@ TEST_F(SearchStrategyAnsiTest, CompleteLineExtraction) {
     const uint64_t end = strategy_.findDataEnd(scanner, 12);
 
     EXPECT_EQ(start, 7);
-    EXPECT_EQ(end, 24);
+    EXPECT_EQ(end, 23);
 
     const uint64_t blockSize = end - start;
-    EXPECT_EQ(blockSize, 17);
+    EXPECT_EQ(blockSize, 16);
 
     // Extract and verify the full expected log line.
     scanner.setOffset(start);
     const auto chunk = scanner.readChunkForward(static_cast<size_t>(blockSize), 0);
     const std::string extracted(reinterpret_cast<const char*>(chunk.data), chunk.size);
-    EXPECT_EQ(extracted, "ERROR: bad thing\n");
+    EXPECT_EQ(extracted, "ERROR: bad thing");
 }

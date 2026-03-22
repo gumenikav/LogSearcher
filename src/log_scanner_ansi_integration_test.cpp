@@ -68,7 +68,7 @@ TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiNormalMatch) {
     auto result = scanner.scan(files, "ERROR", output);
     
     EXPECT_EQ(result, LogScanner::Result::Found);
-    EXPECT_EQ(output.str(), "ERROR: Database connection failed\n");
+    EXPECT_EQ(output.str(), "ERROR: Database connection failed");
 }
 
 // Scenario "ANSI Trailing Zeros"

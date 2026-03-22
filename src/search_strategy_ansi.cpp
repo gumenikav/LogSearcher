@@ -101,12 +101,12 @@ uint64_t SearchStrategyAnsi::findDataEnd(MappedFileScanner& scanner, uint64_t ab
         for (size_t i = 0; i < chunk.size; ++i) {
             if (chunk.data[i] == static_cast<unsigned char>('\r')) {
                 if (i + 1 < chunk.size && chunk.data[i + 1] == static_cast<unsigned char>('\n')) {
-                    return chunk.fileOffset + static_cast<uint64_t>(i) + 2;
+                    return chunk.fileOffset + static_cast<uint64_t>(i);
                 }
             }
 
             if (chunk.data[i] == static_cast<unsigned char>('\n')) {
-                return chunk.fileOffset + static_cast<uint64_t>(i) + 1;
+                return chunk.fileOffset + static_cast<uint64_t>(i);
             }
         }
     }

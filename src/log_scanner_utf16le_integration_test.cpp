@@ -98,7 +98,7 @@ TEST_F(LogScannerUtf16IntegrationTest, Integration_Utf16NormalMatch) {
     auto result = scanner.scan(files, "ERROR", output);
     
     EXPECT_EQ(result, LogScanner::Result::Found);
-    EXPECT_EQ(decodeUtf16LeOutput(output.str()), "ERROR: Database failed\n");
+    EXPECT_EQ(decodeUtf16LeOutput(output.str()), "ERROR: Database failed");
 }
 
 // Scenario "UTF-16LE Trailing Zero Pairs"

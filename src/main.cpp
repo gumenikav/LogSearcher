@@ -10,6 +10,8 @@
 #include <exception>
 #include <eh.h>
 #include <windows.h>
+#include <io.h>
+#include <fcntl.h>
 
 #include <stdexcept>
 #include <string>
@@ -151,6 +153,9 @@ int main(int argc, char* argv[]) {
         LogScanner::ScannerFactory scannerFactory = [](const std::filesystem::path& path) {
             return std::make_unique<MappedFileScanner>(path);
         };
+
+        // Keep stdout byte-exact to avoid CRLF re-translation in captured output.
+        _setmode(_fileno(stdout), _O_BINARY);
 
         // Perform search and map internal result to required process exit codes.
         LogScanner scanner(std::move(strategy), scannerFactory, 1024 * 1024);

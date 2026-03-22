@@ -159,12 +159,12 @@ uint64_t SearchStrategyUtf16Le::findDataEnd(MappedFileScanner& scanner, uint64_t
                 if (i + 3 < chunk.size &&
                     chunk.data[i + 2] == static_cast<unsigned char>('\n') &&
                     chunk.data[i + 3] == 0x00) {
-                    return chunk.fileOffset + static_cast<uint64_t>(i) + 4;
+                    return chunk.fileOffset + static_cast<uint64_t>(i);
                 }
             }
 
             if (chunk.data[i] == static_cast<unsigned char>('\n') && chunk.data[i + 1] == 0x00) {
-                return chunk.fileOffset + static_cast<uint64_t>(i) + 2;
+                return chunk.fileOffset + static_cast<uint64_t>(i);
             }
         }
     }
