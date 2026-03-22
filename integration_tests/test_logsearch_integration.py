@@ -58,6 +58,12 @@ def _write_random_binary_file(path, size_bytes, seed):
     ids=lambda case: case["name"] if isinstance(case, dict) else case.values[0]["name"],
 )
 def test_extreme_cases(tmp_path, case):
+    """What: validates scanner behavior on empty and sparse-zero extreme inputs.
+
+    Why: protects stability for degenerate files and very large logical sizes.
+
+    How: builds parametrized zero/empty datasets and asserts not-found semantics.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -85,10 +91,11 @@ def test_extreme_cases(tmp_path, case):
 @pytest.mark.fuzz
 @pytest.mark.parametrize("encoding", ["ansi", "utf16"])
 def test_binary_garbage_fuzz_smoke(tmp_path, encoding, request):
-    """Fuzz-smoke test: utility should not crash on random binary .log files.
+    """What: fuzz-smoke test for random binary payloads in valid .log filenames.
 
-    We intentionally generate valid .log names with random binary payloads,
-    including a file with MZ header to mimic executable-like content.
+    Why: ensures robustness against malformed/binary inputs and executable-like data.
+
+    How: generates random corpora plus an MZ-prefixed file and checks no crash path.
     """
     attempts = request.config.getoption("--fuzz-attempts")
     assert attempts > 0, "--fuzz-attempts must be > 0"
@@ -145,6 +152,12 @@ def test_binary_garbage_fuzz_smoke(tmp_path, encoding, request):
     ],
 )
 def test_simple_match(tmp_path, encoding, pattern_pos, include_bom):
+    """What: verifies baseline match extraction for ANSI and UTF-16 variants.
+
+    Why: this is the primary happy path for end-to-end search correctness.
+
+    How: inserts known pattern at start/middle/end with BOM/no-BOM options.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -189,7 +202,12 @@ def test_simple_match(tmp_path, encoding, pattern_pos, include_bom):
     ids=["ansi_lf", "ansi_crlf", "utf16_lf", "utf16_crlf"],
 )
 def test_line_endings_lf_and_crlf(tmp_path, encoding, line_ending):
-    """Ensure scanner extracts exactly one record for LF and CRLF line endings."""
+    """What: validates record extraction for LF and CRLF line separators.
+
+    Why: newline handling differences are a common source of cross-platform bugs.
+
+    How: generates files with controlled line ending style and compares exact output.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -222,7 +240,12 @@ def test_line_endings_lf_and_crlf(tmp_path, encoding, line_ending):
 # ========== ARGUMENT VALIDATION TESTS ==========
 
 def test_argument_validation_missing_encoding(tmp_path):
-    """Test that missing --encoding returns appropriate error."""
+    """What: checks CLI validation when required --encoding is omitted.
+
+    Why: missing required arguments must fail fast with explicit diagnostics.
+
+    How: invokes binary with raw args and asserts error code/message.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
     
@@ -237,7 +260,12 @@ def test_argument_validation_missing_encoding(tmp_path):
 
 
 def test_argument_validation_invalid_encoding(tmp_path):
-    """Test that invalid encoding value returns appropriate error."""
+    """What: checks CLI validation for unsupported encoding values.
+
+    Why: parser must reject invalid enum-like options deterministically.
+
+    How: passes invalid value to --encoding and verifies -2 plus error text.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
     
@@ -252,7 +280,12 @@ def test_argument_validation_invalid_encoding(tmp_path):
 
 
 def test_argument_validation_unexpected_positional(tmp_path):
-    """Test that unexpected positional arguments return appropriate error."""
+    """What: verifies rejection of unexpected positional CLI arguments.
+
+    Why: strict argument contract prevents ambiguous invocation semantics.
+
+    How: appends extra positional token and asserts parser error response.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
     
@@ -267,7 +300,12 @@ def test_argument_validation_unexpected_positional(tmp_path):
 
 
 def test_argument_validation_invalid_flag(tmp_path):
-    """Test that invalid option flags return appropriate error."""
+    """What: verifies rejection of unknown option flags.
+
+    Why: robust CLI should fail clearly on unsupported options.
+
+    How: invokes binary with --unknown-flag and checks error status/message.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
     
@@ -298,6 +336,12 @@ def test_argument_validation_invalid_flag(tmp_path):
     ],
 )
 def test_tail_zeros(tmp_path, encoding, pattern_pos, tail_zeros_cnt):
+    """What: verifies matching when files contain trailing zero padding.
+
+    Why: real logs can include preallocated zero tails that must be ignored.
+
+    How: generates parametrized files with pattern position and zero-tail size matrix.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -377,6 +421,12 @@ def _make_single_line_file(path, encoding, line_size_bytes, tail_zeros_cnt, patt
     ],
 )
 def test_single_line(tmp_path, encoding, line_size_bytes, tail_zeros_cnt, full_output):
+    """What: validates extraction from a file containing one very large logical line.
+
+    Why: long-line workloads stress backward/forward boundary scans across big chunks.
+
+    How: writes one-line files from 100B to 100MB with optional trailing zero tails.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -403,6 +453,12 @@ def test_single_line(tmp_path, encoding, line_size_bytes, tail_zeros_cnt, full_o
 
 @pytest.mark.parametrize("encoding", ["ansi", "utf16"])
 def test_pattern_in_second_file(tmp_path, encoding):
+    """What: verifies file-order traversal across rotated daily logs.
+
+    Why: scanner must continue through files and return first actual match.
+
+    How: creates three dated files with match only in the middle one.
+    """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
 
@@ -466,6 +522,12 @@ def test_pattern_in_second_file(tmp_path, encoding):
     ids=lambda case: case["name"],
 )
 def test_logs_dir_problems(tmp_path, case):
+    """What: validates directory-level error and edge handling.
+
+    Why: operational failures (missing dir, file instead of dir, junk content) are common.
+
+    How: parametrizes directory states and checks expected code/message semantics.
+    """
     logs_path = tmp_path / "logs"
 
     if case["kind"] == "empty_dir":
@@ -500,6 +562,12 @@ def test_logs_dir_problems(tmp_path, case):
 
 
 def test_logs_dir_very_long_path(tmp_path):
+    """What: checks behavior for Windows paths exceeding MAX_PATH constraints.
+
+    Why: long-path failures should be handled predictably without crashes.
+
+    How: attempts to create a >260-char path and validates graceful application error.
+    """
     # 300+ chars exceed Windows MAX_PATH=260
     long_name = "a" * 300
     long_path = tmp_path / long_name / "logs"
@@ -538,13 +606,11 @@ def test_logs_dir_very_long_path(tmp_path):
     ids=lambda param: f"param_{param[0]}_real_{param[1]}",
 )
 def test_encoding_mismatch(tmp_path, param_encoding, real_encoding):
-    """Test what happens when file encoding doesn't match search parameter encoding.
-    
-    When encodings mismatch:
-    - If ALL files are incompatible → -2 (configuration error)
-    - If SOME files are compatible (mixed) → -1/0 (skip incompatible, search compatible)
-    
-    Expected: encoding mismatch behavior
+    """What: validates behavior when runtime encoding parameter mismatches file encoding.
+
+    Why: mixed or wrong encoding configuration is a frequent production misconfiguration.
+
+    How: covers all-incompatible and mixed-compatibility datasets with expected codes.
     """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
@@ -608,14 +674,11 @@ def test_encoding_mismatch(tmp_path, param_encoding, real_encoding):
 
 
 def test_mixed_encodings_continue(tmp_path):
-    """Test that scanner continues processing when some files have mismatched encoding.
-    
-    Scenario:
-    - 20260101.log [ANSI] with pattern
-    - 20260102.log [UTF-16] without pattern (skip)
-    - Searching with --encoding=ansi
-    
-    Expected: Find pattern in ANSI file, skip UTF-16 file → returncode=0
+    """What: ensures scanner continues when encountering incompatible files.
+
+    Why: mixed-encoding directories should degrade gracefully, not abort early.
+
+    How: places match in compatible ANSI file and keeps UTF-16 file as skipped noise.
     """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
@@ -655,14 +718,11 @@ def test_mixed_encodings_continue(tmp_path):
 
 
 def test_mixed_encodings_ansi_search_no_ansi_files(tmp_path):
-    """Test that -2 is returned when no compatible files exist.
-    
-    Scenario:
-    - 20260101.log [UTF-16] with pattern
-    - 20260102.log [UTF-16] with pattern
-    - Searching with --encoding=ansi (NO ANSI files!)
-    
-    Expected: returncode=-2 (no compatible files), debug messages about skipped files
+    """What: verifies error path when no file is compatible with selected encoding.
+
+    Why: all-incompatible datasets represent configuration errors, not simple not-found.
+
+    How: creates UTF-16-only logs and searches in ANSI mode.
     """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
@@ -694,14 +754,11 @@ def test_mixed_encodings_ansi_search_no_ansi_files(tmp_path):
 
 
 def test_mixed_encodings_pattern_in_utf16(tmp_path):
-    """Test that -1 returned when pattern is only in incompatible file.
-    
-    Scenario:
-    - 20260101.log [ANSI] without pattern
-    - 20260102.log [UTF-16] with pattern ← not compatible with ANSI search!
-    - Searching with --encoding=ansi
-    
-    Expected: Skip ANSI (no match), skip UTF-16 (incompatible) → returncode=-1
+    """What: validates not-found when pattern exists only in incompatible files.
+
+    Why: scanner must not report false positives from files it cannot decode.
+
+    How: keeps compatible file without pattern and incompatible file with pattern.
     """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()
@@ -737,15 +794,11 @@ def test_mixed_encodings_pattern_in_utf16(tmp_path):
 
 
 def test_mixed_encodings_multiple_compatible_files(tmp_path):
-    """Test finding pattern when multiple compatible files exist.
-    
-    Scenario:
-    - 20260101.log [ANSI] without pattern
-    - 20260102.log [UTF-16] without pattern (skip)
-    - 20260103.log [ANSI] with pattern ← found!
-    - Searching with --encoding=ansi
-    
-    Expected: returncode=0 (found in file 3)
+    """What: verifies successful match across multiple compatible files with skips.
+
+    Why: realistic directories often mix compatible and incompatible logs over time.
+
+    How: injects match in the latest compatible file while skipping UTF-16 noise.
     """
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir()

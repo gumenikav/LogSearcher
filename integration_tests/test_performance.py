@@ -50,10 +50,11 @@ def _scenario_sizes(scenario):
     ],
 )
 def test_performance_benchmark(tmp_path, scenario, request):
-    """Performance benchmark for logsearch.exe over large sparse datasets.
+    """What: benchmarks end-to-end scan latency for large sparse log datasets.
 
-    This test is skipped by default and is intended to run only with
-    --performance-only.
+    Why: validates performance envelope for production-like total volumes (~10 GiB).
+
+    How: creates scenario-specific sparse files and measures one full scan round.
     """
     try:
         benchmark = request.getfixturevalue("benchmark")
