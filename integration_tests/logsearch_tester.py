@@ -117,15 +117,17 @@ def run_binary(binary_path, dir_path, encoding, pattern, verbose=True, full_outp
         ],
         capture_output=True,
     )
+    stdout_text = completed.stdout.decode("latin-1" if encoding == "ansi" else "utf-16-le", errors="replace")
     if verbose:
         code = normalize_exit_code(completed.returncode)
         print(f"[{encoding.upper()}] RETURN CODE: {code}")
+        print(f"[{encoding.upper()}] STDOUT LENGTH: {len(stdout_text)} bytes")
         print(f"[{encoding.upper()}] STDOUT SIZE: {len(completed.stdout)} bytes")
 
         if full_output:
-            print(f"[{encoding.upper()}] FULL STDOUT:\n{completed.stdout!r}")
+            print(f"[{encoding.upper()}] FULL STDOUT TEXT:\n{stdout_text!r}")
         else:
-            print(f"[{encoding.upper()}] STDOUT PREVIEW: {completed.stdout[:150]!r}...")
+            print(f"[{encoding.upper()}] STDOUT PREVIEW: {stdout_text[:150]!r}...")
 
         print(f"[{encoding.upper()}] {"END"}")
-    return normalize_exit_code(completed.returncode), completed.stdout.decode("latin-1").strip()
+    return normalize_exit_code(completed.returncode), stdout_text

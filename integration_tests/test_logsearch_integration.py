@@ -1,5 +1,7 @@
 import os
 
+import pytest
+
 from logsearch_tester import LogGenerator, run_binary
 
 
@@ -8,7 +10,8 @@ BINARY_PATH = os.path.abspath(
 )
 
 
-def test_ansi_simple_match(tmp_path):
+@pytest.mark.parametrize("encoding", ["ansi", "utf16"])
+def test_simple_match(tmp_path, encoding):
     logs_dir = tmp_path / "logs"
     logs_dir.mkdir(parents=True, exist_ok=True)
 
@@ -20,7 +23,7 @@ def test_ansi_simple_match(tmp_path):
     generator = LogGenerator(
         dir_path=logs_dir,
         filename="20260101.log",
-        encoding="ansi",
+        encoding=encoding,
     )
     generator.generate(
         max_size_bytes=10240,
@@ -30,7 +33,7 @@ def test_ansi_simple_match(tmp_path):
     returncode, stdout = run_binary(
         binary_path=BINARY_PATH,
         dir_path=logs_dir,
-        encoding="ansi",
+        encoding=encoding,
         pattern="Startup: MetaTrader 4 Server 4.00",
         verbose=True,
         full_output=True,
