@@ -3,6 +3,7 @@ import random
 import subprocess
 import ctypes
 import time
+import threading
 
 try:
     import psutil  # type: ignore
@@ -56,6 +57,36 @@ class LogGenerator:
     def _pattern_line_bytes(self, line_num, custom_pattern):
         line = custom_pattern + self.line_ending
         return self._encode(line)
+
+    def generate_streaming(self, max_size_bytes, line_size_range=(100, 512), include_bom=None):
+        os.makedirs(self.dir_path, exist_ok=True)
+        if include_bom is not None:
+            self.include_bom = include_bom
+
+        bom_size = 2 if self.encoding == "utf16" and self.include_bom else 0
+        content_budget = max_size_bytes - bom_size
+        if content_budget < 0:
+            raise ValueError("max_size_bytes is too small for BOM")
+
+        current_size = 0
+        line_num = 1
+
+        with open(self.file_path, "wb") as f:
+            if self.encoding == "utf16" and self.include_bom:
+                f.write(b"\xFF\xFE")
+
+            while current_size < content_budget:
+                line_bytes = self._regular_line_bytes(line_num, line_size_range)
+                if current_size + len(line_bytes) > content_budget:
+                    break
+
+                f.write(line_bytes)
+                current_size += len(line_bytes)
+                line_num += 1
+
+            remaining = content_budget - current_size
+            if remaining > 0:
+                f.write(b"\x00" * remaining)
 
     def generate(self, max_size_bytes, line_size_range=(100, 512), tail_zeros_cnt=0, custom_pattern=None, pattern_pos="middle", include_bom=None):
         os.makedirs(self.dir_path, exist_ok=True)
@@ -186,6 +217,23 @@ def run_binary_with_metrics(
     start = time.perf_counter()
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
 
+    # Drain stdout in a background thread to prevent pipe-buffer deadlock.
+    # If the process outputs large data (e.g. a 500 MB single-line record),
+    # the pipe buffer (~64 KB on Windows) fills up and the child blocks on write
+    # while the main thread is blocked waiting for proc.poll() — classic deadlock.
+    stdout_chunks: list[bytes] = []
+
+    def _read_stdout():
+        assert proc.stdout is not None
+        while True:
+            data = proc.stdout.read(65536)
+            if not data:
+                break
+            stdout_chunks.append(data)
+
+    stdout_reader = threading.Thread(target=_read_stdout, daemon=True)
+    stdout_reader.start()
+
     peak_rss = 0
     peak_wset = 0
     ps_proc = None
@@ -207,7 +255,9 @@ def run_binary_with_metrics(
                 pass
         time.sleep(sample_interval_sec)
 
-    stdout_bytes, _ = proc.communicate()
+    stdout_reader.join()
+    proc.wait()
+    stdout_bytes = b"".join(stdout_chunks)
     elapsed = time.perf_counter() - start
     code = normalize_exit_code(proc.returncode)
     stdout_text = _decode_stdout(stdout_bytes, encoding, code)

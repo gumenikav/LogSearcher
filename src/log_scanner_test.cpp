@@ -81,6 +81,7 @@ TEST_F(LogScannerTest, FindsPatternSuccessfully) {
         return capturedScanners_.size() > 0 && &scanner == capturedScanners_[0];
     }))).WillOnce(Return(content.size()));
     EXPECT_CALL(*mockStrategy, alignOffset(4)).WillOnce(Return(4)); // overlap = encodedPattern.size() - 1 = 4
+    EXPECT_CALL(*mockStrategy, alignOffset(65536)).WillOnce(Return(65536));
     
     // We expect the search to find 'E' at index 6
     EXPECT_CALL(*mockStrategy, findDataStart(Truly([this](const MappedFileScanner& scanner) {
@@ -167,6 +168,7 @@ TEST_F(LogScannerTest, StopsAtFirstFoundFile) {
         .Times(2)
         .WillOnce(Return(4))
         .WillOnce(Return(4));
+    EXPECT_CALL(*mockStrategy, alignOffset(65536)).WillOnce(Return(65536));
 
     EXPECT_CALL(*mockStrategy, findDataStart(Truly([this](const MappedFileScanner& scanner) {
         return capturedScanners_.size() > 1 && &scanner == capturedScanners_[1];
@@ -206,6 +208,7 @@ TEST_F(LogScannerTest, FindsPatternAcrossChunkBoundaries) {
         return capturedScanners_.size() > 0 && &scanner == capturedScanners_[0];
     }))).WillOnce(Return(content.size()));
     EXPECT_CALL(*mockStrategy, alignOffset(4)).WillOnce(Return(4)); // overlap = 4
+    EXPECT_CALL(*mockStrategy, alignOffset(65536)).WillOnce(Return(65536));
 
     // Chunk is 10, overlap is 4.
     // Chunk 1: [10..20] -> "ROR67890" (Does not contain "ERROR")

@@ -17,7 +17,7 @@
  */
 struct ScanConfig {
     size_t pattern_chunk_size = 1024 * 1024;
-    size_t byte_search_chunk_size = 64 * 1024 * 1024;
+    size_t byte_search_chunk_size = 32 * 1024 * 1024;
 };
 
 /**

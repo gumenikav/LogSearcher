@@ -215,21 +215,20 @@ MappedFileScanner::Chunk MappedFileScanner::readChunkForward(size_t chunkSize, s
 
 std::optional<uint64_t> MappedFileScanner::findByteBackward(
     uint64_t startOffset,
-    const std::function<bool(unsigned char)>& pred) const {
+    const std::function<bool(unsigned char)>& pred,
+    size_t chunkSize) const {
     
-    if (startOffset == 0 || startOffset > fileSize_) {
+    if (startOffset == 0 || startOffset > fileSize_ || chunkSize == 0) {
         return std::nullopt;
     }
-
-    const size_t SEARCH_CHUNK_SIZE = 64 * 1024 * 1024; // 64MB chunks for searching
 
     // Start from the chunk containing (startOffset - 1)
     uint64_t searchOffset = startOffset;
 
     while (searchOffset > 0) {
         // Calculate the range to search in this iteration
-        uint64_t chunkStartOffset = searchOffset > SEARCH_CHUNK_SIZE 
-            ? searchOffset - SEARCH_CHUNK_SIZE 
+        uint64_t chunkStartOffset = searchOffset > chunkSize 
+            ? searchOffset - chunkSize 
             : 0;
         uint64_t searchSize = searchOffset - chunkStartOffset;
 
@@ -275,19 +274,18 @@ std::optional<uint64_t> MappedFileScanner::findByteBackward(
 
 std::optional<uint64_t> MappedFileScanner::findByteForward(
     uint64_t startOffset,
-    const std::function<bool(unsigned char)>& pred) const {
+    const std::function<bool(unsigned char)>& pred,
+    size_t chunkSize) const {
     
-    if (startOffset >= fileSize_) {
+    if (startOffset >= fileSize_ || chunkSize == 0) {
         return std::nullopt;
     }
-
-    const size_t SEARCH_CHUNK_SIZE = 64 * 1024 * 1024; // 64MB chunks for searching
 
     uint64_t searchOffset = startOffset;
 
     while (searchOffset < fileSize_) {
         // Calculate the range to search in this iteration
-        uint64_t chunkEndOffset = std::min<uint64_t>(searchOffset + SEARCH_CHUNK_SIZE, fileSize_);
+        uint64_t chunkEndOffset = std::min<uint64_t>(searchOffset + chunkSize, fileSize_);
         uint64_t searchSize = chunkEndOffset - searchOffset;
 
         // Calculate alignment

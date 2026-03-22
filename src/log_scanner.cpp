@@ -123,8 +123,20 @@ void LogScanner::extractAndPrintRecord(MappedFileScanner& scanner,
     if (endPos <= startPos) {
         return;
     }
+    
+    constexpr size_t kOutputChunkSize = 64 * 1024;
+    const size_t outputChunkSize = std::max<size_t>(strategy_->alignOffset(kOutputChunkSize), 1);
+    uint64_t remainingBytes = endPos - startPos;
 
     scanner.setOffset(startPos);
-    auto chunk = scanner.readChunkForward(static_cast<size_t>(endPos - startPos), 0);
-    strategy_->printData(chunk.data, chunk.size, out);
+    while (remainingBytes > 0) {
+        const size_t nextChunkSize = static_cast<size_t>(std::min<uint64_t>(remainingBytes, outputChunkSize));
+        const auto chunk = scanner.readChunkForward(nextChunkSize, 0);
+        if (chunk.size == 0) {
+            throw std::runtime_error("Failed to read matched record");
+        }
+
+        strategy_->printData(chunk.data, chunk.size, out);
+        remainingBytes -= chunk.size;
+    }
 }

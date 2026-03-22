@@ -19,6 +19,8 @@
  */
 class MappedFileScanner {
 public:
+    static constexpr size_t kDefaultByteSearchChunkSize = 64 * 1024 * 1024;
+
     /**
      * @brief Represents a memory-mapped view of a portion of the file.
      */
@@ -107,10 +109,12 @@ public:
      * 
      * @param startOffset The absolute file offset to start searching backwards from.
      * @param pred A callable that returns true for the target byte.
+     * @param chunkSize The search window size in bytes used for each mapping step.
      * @return The absolute file offset of the matched byte, or std::nullopt if not found.
      */
     std::optional<uint64_t> findByteBackward(uint64_t startOffset, 
-                                             const std::function<bool(unsigned char)>& pred) const;
+                                    const std::function<bool(unsigned char)>& pred,
+                                    size_t chunkSize = kDefaultByteSearchChunkSize) const;
 
     /**
      * @brief Scans forwards starting from `startOffset` (inclusive).
@@ -120,10 +124,12 @@ public:
      * 
      * @param startOffset The absolute file offset to start searching forwards from.
      * @param pred A callable that returns true for the target byte.
+     * @param chunkSize The search window size in bytes used for each mapping step.
      * @return The absolute file offset of the matched byte, or std::nullopt if not found.
      */
     std::optional<uint64_t> findByteForward(uint64_t startOffset, 
-                                            const std::function<bool(unsigned char)>& pred) const;
+                                    const std::function<bool(unsigned char)>& pred,
+                                    size_t chunkSize = kDefaultByteSearchChunkSize) const;
 
 private:
     /**

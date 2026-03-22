@@ -33,6 +33,13 @@ def pytest_addoption(parser):
         default=False,
         help="Run only performance tests",
     )
+    parser.addoption(
+        "--performance-rounds",
+        action="store",
+        type=int,
+        default=1,
+        help="Number of pytest-benchmark rounds for performance tests (default: 1)",
+    )
 
 
 def pytest_configure(config):
@@ -44,6 +51,9 @@ def pytest_configure(config):
 def pytest_runtest_setup(item):
     if item.config.getoption("--fuzz-attempts") <= 0:
         raise pytest.UsageError("--fuzz-attempts must be > 0")
+
+    if item.config.getoption("--performance-rounds") <= 0:
+        raise pytest.UsageError("--performance-rounds must be > 0")
 
     if item.config.getoption("--fuzz-only") and item.config.getoption("--performance-only"):
         raise pytest.UsageError("--fuzz-only and --performance-only cannot be used together")

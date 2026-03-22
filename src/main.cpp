@@ -17,6 +17,7 @@
 #include <string>
 #include <vector>
 #include <limits>
+#include <cmath>
 
 /**
  * @file main.cpp
@@ -68,7 +69,7 @@ struct ParsedArgs {
  * @param value Raw option value from getopt.
  * @param optionName Human-readable option name for diagnostics.
  * @return Chunk size converted to bytes.
- * @throws std::runtime_error if the value is missing, non-numeric, zero, or too large.
+ * @throws std::runtime_error if the value is missing, non-numeric, non-positive, or too large.
  */
 size_t parseChunkSizeMb(const char* value, const char* optionName) {
     if (value == nullptr) {
@@ -77,23 +78,29 @@ size_t parseChunkSizeMb(const char* value, const char* optionName) {
 
     std::string text(value);
     size_t parsedChars = 0;
-    unsigned long long mb = 0;
+    double mb = 0.0;
     try {
-        mb = std::stoull(text, &parsedChars, 10);
+        mb = std::stod(text, &parsedChars);
     } catch (...) {
-        throw std::runtime_error(std::string("Invalid value for ") + optionName + ": expected positive integer MB");
+        throw std::runtime_error(std::string("Invalid value for ") + optionName + ": expected positive MB");
     }
 
-    if (parsedChars != text.size() || mb == 0) {
-        throw std::runtime_error(std::string("Invalid value for ") + optionName + ": expected positive integer MB");
+    if (parsedChars != text.size() || !std::isfinite(mb) || mb <= 0.0) {
+        throw std::runtime_error(std::string("Invalid value for ") + optionName + ": expected positive MB");
     }
 
-    constexpr unsigned long long kBytesPerMb = 1024ULL * 1024ULL;
-    if (mb > static_cast<unsigned long long>((std::numeric_limits<size_t>::max)() / kBytesPerMb)) {
+    constexpr double kBytesPerMb = 1024.0 * 1024.0;
+    const double bytes = mb * kBytesPerMb;
+    if (bytes > static_cast<double>((std::numeric_limits<size_t>::max)())) {
         throw std::runtime_error(std::string("Value too large for ") + optionName);
     }
 
-    return static_cast<size_t>(mb * kBytesPerMb);
+    const size_t chunkBytes = static_cast<size_t>(std::llround(bytes));
+    if (chunkBytes == 0) {
+        throw std::runtime_error(std::string("Invalid value for ") + optionName + ": expected positive MB");
+    }
+
+    return chunkBytes;
 }
 
 /**
@@ -168,7 +175,7 @@ ParsedArgs parseCommandLine(int argc, char* argv[]) {
  * - `--encoding ENC` `ansi` or `utf16` (required),
  * - `--pattern PATTERN` search text (default: `Startup: MetaTrader 4 Server 4.00`),
  * - `--pattern-chunk-size MB` substring search window in MB (default: 1),
- * - `--byte-chunk-size MB` byte boundary search window in MB (default: 64).
+ * - `--byte-chunk-size MB` byte boundary search window in MB (default: 32).
  *
  * Errors are printed to `stdout` by requirement.
  */
