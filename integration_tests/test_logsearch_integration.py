@@ -38,13 +38,16 @@ def _write_sparse_zero_file(path, size_bytes):
             ],
             "expected": -1,
         },
-        {
-            "name": "one_file_10gb_zeros",
-            "files": [("20260101.log", ("zeros", 10_000_000_000))],
-            "expected": -1,
-        },
+        pytest.param(
+            {
+                "name": "one_file_10gb_zeros",
+                "files": [("20260101.log", ("zeros", 10_000_000_000))],
+                "expected": -1,
+            },
+            marks=pytest.mark.slow,
+        ),
     ],
-    ids=lambda case: case["name"],
+    ids=lambda case: case["name"] if isinstance(case, dict) else case.values[0]["name"],
 )
 def test_extreme_cases(tmp_path, case):
     logs_dir = tmp_path / "logs"
@@ -213,8 +216,8 @@ def _make_single_line_file(path, encoding, line_size_bytes, tail_zeros_cnt, patt
         ("ansi", 1024 * 1024, 1000, False),
         ("utf16", 1024 * 1024, 1000, False),
         # Large — 100 MB (skip full stdout print to keep output manageable)
-        ("ansi", 100 * 1024 * 1024, 10000, False),
-        ("utf16", 100 * 1024 * 1024, 10000, False),
+        pytest.param("ansi", 100 * 1024 * 1024, 10000, False, marks=pytest.mark.slow),
+        pytest.param("utf16", 100 * 1024 * 1024, 10000, False, marks=pytest.mark.slow),
     ],
 )
 def test_single_line(tmp_path, encoding, line_size_bytes, tail_zeros_cnt, full_output):
@@ -240,3 +243,39 @@ def test_single_line(tmp_path, encoding, line_size_bytes, tail_zeros_cnt, full_o
 
     assert returncode == 0
     assert expected == stdout
+
+
+@pytest.mark.parametrize("encoding", ["ansi", "utf16"])
+def test_pattern_in_second_file(tmp_path, encoding):
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+
+    custom_pattern = "ROTATION: Startup: MetaTrader 4 Server 4.00 SECOND_FILE"
+
+    # File 1: 20260101.log — no pattern (very old file)
+    generator1 = LogGenerator(logs_dir, "20260101.log", encoding)
+    generator1.generate(max_size_bytes=10240)
+
+    # File 2: 20260102.log — contains the pattern (old file)
+    generator2 = LogGenerator(logs_dir, "20260102.log", encoding)
+    generator2.generate(
+        max_size_bytes=10240,
+        custom_pattern=custom_pattern,
+        pattern_pos="start",
+    )
+
+    # File 3: 20260103.log — no pattern (new file)
+    generator3 = LogGenerator(logs_dir, "20260103.log", encoding)
+    generator3.generate(max_size_bytes=10240)
+
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding=encoding,
+        pattern="Startup: MetaTrader 4 Server 4.00",
+        verbose=True,
+        full_output=True,
+    )
+
+    assert returncode == 0
+    assert custom_pattern == stdout  # found in the second file
