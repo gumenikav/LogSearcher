@@ -319,6 +319,69 @@ def test_argument_validation_invalid_flag(tmp_path):
     assert "invalid command" in stdout.lower()
 
 
+def test_argument_validation_invalid_pattern_chunk_size(tmp_path):
+    """What: checks CLI validation for invalid --pattern-chunk-size values.
+
+    Why: performance tuning flags must fail fast on malformed input.
+
+    How: passes zero MB and asserts -2 with a specific validation message.
+    """
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+
+    returncode, stdout = run_binary_raw(
+        binary_path=BINARY_PATH,
+        args=[
+            "--encoding", "ansi",
+            "--dir", str(logs_dir),
+            "--pattern-chunk-size", "0",
+        ],
+        verbose=True,
+    )
+
+    assert returncode == -2
+    assert "invalid value for --pattern-chunk-size" in stdout.lower()
+
+
+def test_chunk_size_arguments_accept_valid_values(tmp_path):
+    """What: verifies scanner accepts explicit chunk-size tuning arguments.
+
+    Why: tests need deterministic runtime tuning through CLI options.
+
+    How: runs a normal ANSI match using --pattern-chunk-size and --byte-chunk-size.
+    """
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    pattern = "Startup: MetaTrader 4 Server 4.00"
+    expected_line = f"This is our test string prefix {pattern} This is our test string suffix"
+    generator = LogGenerator(
+        dir_path=logs_dir,
+        filename="20260101.log",
+        encoding="ansi",
+    )
+    generator.generate(
+        max_size_bytes=4096,
+        custom_pattern=expected_line,
+        pattern_pos="middle",
+    )
+
+    returncode, stdout = run_binary_raw(
+        binary_path=BINARY_PATH,
+        args=[
+            "--dir", str(logs_dir),
+            "--encoding", "ansi",
+            "--pattern", pattern,
+            "--pattern-chunk-size", "1",
+            "--byte-chunk-size", "64",
+        ],
+        verbose=True,
+    )
+
+    assert returncode == 0
+    assert stdout == expected_line
+
+
 @pytest.mark.parametrize(
     "encoding, pattern_pos, tail_zeros_cnt",
     [

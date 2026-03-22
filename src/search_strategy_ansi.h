@@ -4,6 +4,8 @@
 
 #include <cstddef>
 
+struct ScanConfig;
+
 /**
  * @brief ANSI/byte-oriented implementation of ISearchStrategy.
  *
@@ -18,6 +20,11 @@ class SearchStrategyAnsi : public ISearchStrategy {
 public:
     /**
      * @brief Constructs ANSI strategy with a configured scanning chunk size.
+     */
+    explicit SearchStrategyAnsi(const ScanConfig& scanConfig);
+
+    /**
+     * @brief Backward-compatible constructor for tests using one chunk size.
      */
     explicit SearchStrategyAnsi(size_t chunkSize);
 
@@ -60,6 +67,7 @@ public:
     void printData(const unsigned char* data, size_t size, std::ostream& out) const override;
 
 private:
-    size_t chunkSize_;
+    size_t patternChunkSize_;
+    size_t byteSearchChunkSize_;
 };
 

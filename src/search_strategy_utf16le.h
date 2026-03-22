@@ -4,6 +4,8 @@
 
 #include <cstddef>
 
+struct ScanConfig;
+
 /**
  * @brief UTF-16LE-oriented implementation of ISearchStrategy.
  *
@@ -18,6 +20,11 @@ class SearchStrategyUtf16Le : public ISearchStrategy {
 public:
     /**
      * @brief Constructs UTF-16LE strategy with configured scanning chunk size.
+     */
+    explicit SearchStrategyUtf16Le(const ScanConfig& scanConfig);
+
+    /**
+     * @brief Backward-compatible constructor for tests using one chunk size.
      */
     explicit SearchStrategyUtf16Le(size_t chunkSize);
 
@@ -60,5 +67,6 @@ public:
 
 private:
     constexpr static size_t kUtf16CharBytes = 2;
-    size_t chunkSize_;
+    size_t patternChunkSize_;
+    size_t byteSearchChunkSize_;
 };

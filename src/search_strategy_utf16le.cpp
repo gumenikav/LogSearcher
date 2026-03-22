@@ -1,6 +1,7 @@
 #include "search_strategy_utf16le.h"
 
 #include "mapped_file_scanner.h"
+#include "log_scanner.h"
 #include "search_strategy_helpers.h"
 
 #include <array>
@@ -55,8 +56,13 @@ uint64_t firstRecordOffset(MappedFileScanner& scanner) {
 
 } // namespace
 
+SearchStrategyUtf16Le::SearchStrategyUtf16Le(const ScanConfig& scanConfig)
+        : patternChunkSize_(scanConfig.pattern_chunk_size),
+            byteSearchChunkSize_(scanConfig.byte_search_chunk_size) {}
+
 SearchStrategyUtf16Le::SearchStrategyUtf16Le(size_t chunkSize)
-    : chunkSize_(chunkSize) {}
+        : patternChunkSize_(chunkSize),
+            byteSearchChunkSize_(chunkSize) {}
 
 // ============================================================================
 // Pattern / Alignment
@@ -121,7 +127,7 @@ uint64_t SearchStrategyUtf16Le::findLastDataOffset(MappedFileScanner& scanner) c
     scanner.setOffset(scanner.getFileSize());
 
     while (true) {
-        const auto chunk = scanner.readChunkBackward(chunkSize_, 0);
+        const auto chunk = scanner.readChunkBackward(byteSearchChunkSize_, 0);
         if (chunk.size == 0) {
             break;
         }
@@ -145,7 +151,7 @@ uint64_t SearchStrategyUtf16Le::findDataStart(MappedFileScanner& scanner, uint64
     scanner.setOffset(absoluteOffset);
 
     while (true) {
-        const auto chunk = scanner.readChunkBackward(chunkSize_, 0);
+        const auto chunk = scanner.readChunkBackward(byteSearchChunkSize_, 0);
         if (chunk.size == 0) {
             break;
         }
@@ -168,7 +174,7 @@ uint64_t SearchStrategyUtf16Le::findDataEnd(MappedFileScanner& scanner, uint64_t
     scanner.setOffset(absoluteOffset);
 
     while (true) {
-        const auto chunk = scanner.readChunkForward(chunkSize_, 1);
+        const auto chunk = scanner.readChunkForward(byteSearchChunkSize_, 1);
         if (chunk.size == 0) {
             break;
         }

@@ -49,12 +49,14 @@ def _scenario_sizes(scenario):
         "mixed_sizes_10gb",
     ],
 )
-def test_performance_benchmark(tmp_path, scenario, request):
+@pytest.mark.parametrize("pattern_chunk_size_mb", [1, 32, 64])
+def test_performance_benchmark(tmp_path, scenario, pattern_chunk_size_mb, request):
     """What: benchmarks end-to-end scan latency for large sparse log datasets.
 
     Why: validates performance envelope for production-like total volumes (~10 GiB).
 
-    How: creates scenario-specific sparse files and measures one full scan round.
+    How: creates scenario-specific sparse files and measures one full scan round
+    for several pattern-search chunk sizes.
     """
     try:
         benchmark = request.getfixturevalue("benchmark")
@@ -79,11 +81,13 @@ def test_performance_benchmark(tmp_path, scenario, request):
             dir_path=logs_dir,
             encoding="ansi",
             pattern="PERF_PATTERN_THAT_SHOULD_NOT_EXIST",
+            extra_args=["--pattern-chunk-size", str(pattern_chunk_size_mb)],
         )
         elapsed = metrics["elapsed_sec"]
         peak_rss_mib = metrics["peak_rss_bytes"] / mib
         peak_wset_mib = metrics["peak_working_set_bytes"] / mib
         benchmark.extra_info["scenario"] = scenario
+        benchmark.extra_info["pattern_chunk_size_mb"] = pattern_chunk_size_mb
         benchmark.extra_info["files_count"] = len(sizes)
         benchmark.extra_info["total_size_gib"] = total_bytes / (1024 * mib)
         benchmark.extra_info["peak_rss_mib"] = round(peak_rss_mib, 2)

@@ -9,6 +9,18 @@
 #include <functional>
 
 /**
+ * @brief Centralized scan tuning parameters.
+ *
+ * @details
+ * - pattern_chunk_size is used for heavy substring scanning workload.
+ * - byte_search_chunk_size is used for byte-boundary and tail scans.
+ */
+struct ScanConfig {
+    size_t pattern_chunk_size = 1024 * 1024;
+    size_t byte_search_chunk_size = 64 * 1024 * 1024;
+};
+
+/**
  * @brief High-level engine for searching patterns across multiple log files.
  */
 class LogScanner {
@@ -27,11 +39,19 @@ public:
      * @brief Constructs the scanner with a specific search strategy.
      * @param strategy The strategy that defines file validation, encoding, and formatting.
      * @param scannerFactory Factory function to create MappedFileScanner instances.
-     * @param chunkSize The maximum size of memory-mapped chunks to process at once.
+     * @param scanConfig Pattern and byte-search chunk configuration.
      */
     explicit LogScanner(std::unique_ptr<ISearchStrategy> strategy,
                         ScannerFactory scannerFactory,
-                        size_t chunkSize = 64 * 1024 * 1024);
+                        const ScanConfig& scanConfig = ScanConfig{});
+
+    /**
+     * @brief Backward-compatible constructor for tests that pass only pattern chunk size.
+     * @param patternChunkSize Chunk size used for pattern search.
+     */
+    explicit LogScanner(std::unique_ptr<ISearchStrategy> strategy,
+                    ScannerFactory scannerFactory,
+                    size_t patternChunkSize);
 
     /**
      * @brief Scans a list of files for the specified pattern and prints the match.
@@ -66,5 +86,5 @@ private:
 
     std::unique_ptr<ISearchStrategy> strategy_;
     ScannerFactory scannerFactory_;
-    size_t chunkSize_;
+    ScanConfig scanConfig_;
 };

@@ -7,8 +7,19 @@
 #include <stdexcept>
 #include <utility>
 
-LogScanner::LogScanner(std::unique_ptr<ISearchStrategy> strategy, ScannerFactory scannerFactory, size_t chunkSize)
-    : strategy_(std::move(strategy)), scannerFactory_(std::move(scannerFactory)), chunkSize_(chunkSize) {}
+LogScanner::LogScanner(std::unique_ptr<ISearchStrategy> strategy,
+                                             ScannerFactory scannerFactory,
+                                             const ScanConfig& scanConfig)
+        : strategy_(std::move(strategy)),
+            scannerFactory_(std::move(scannerFactory)),
+            scanConfig_(scanConfig) {}
+
+LogScanner::LogScanner(std::unique_ptr<ISearchStrategy> strategy,
+                                             ScannerFactory scannerFactory,
+                                             size_t patternChunkSize)
+        : strategy_(std::move(strategy)),
+            scannerFactory_(std::move(scannerFactory)),
+            scanConfig_({patternChunkSize, ScanConfig{}.byte_search_chunk_size}) {}
 
 LogScanner::Result LogScanner::scan(const std::vector<std::filesystem::path>& files,
                                     const std::string& pattern,
@@ -78,7 +89,7 @@ LogScanner::Result LogScanner::processSingleFile(const std::filesystem::path& fi
     }
 
     while (true) {
-        auto chunk = scanner->readChunkBackward(chunkSize_, overlap);
+        auto chunk = scanner->readChunkBackward(scanConfig_.pattern_chunk_size, overlap);
         if (chunk.size == 0) {
             break;
         }

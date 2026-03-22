@@ -157,6 +157,7 @@ def run_binary_with_metrics(
     dir_path,
     encoding,
     pattern,
+    extra_args=None,
     sample_interval_sec=0.02,
 ):
     """Run binary and collect lightweight process memory metrics.
@@ -179,6 +180,8 @@ def run_binary_with_metrics(
         "--pattern",
         pattern,
     ]
+    if extra_args:
+        command.extend(extra_args)
 
     start = time.perf_counter()
     proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)

@@ -16,6 +16,7 @@
 #include <stdexcept>
 #include <string>
 #include <vector>
+#include <limits>
 
 /**
  * @file main.cpp
@@ -59,7 +60,41 @@ struct ParsedArgs {
     std::string dir = "./logs";
     std::string encoding;
     std::string pattern = "Startup: MetaTrader 4 Server 4.00";
+    ScanConfig scanConfig{};
 };
+
+/**
+ * @brief Parses a chunk-size CLI argument expressed in megabytes.
+ * @param value Raw option value from getopt.
+ * @param optionName Human-readable option name for diagnostics.
+ * @return Chunk size converted to bytes.
+ * @throws std::runtime_error if the value is missing, non-numeric, zero, or too large.
+ */
+size_t parseChunkSizeMb(const char* value, const char* optionName) {
+    if (value == nullptr) {
+        throw std::runtime_error(std::string("Missing value for ") + optionName);
+    }
+
+    std::string text(value);
+    size_t parsedChars = 0;
+    unsigned long long mb = 0;
+    try {
+        mb = std::stoull(text, &parsedChars, 10);
+    } catch (...) {
+        throw std::runtime_error(std::string("Invalid value for ") + optionName + ": expected positive integer MB");
+    }
+
+    if (parsedChars != text.size() || mb == 0) {
+        throw std::runtime_error(std::string("Invalid value for ") + optionName + ": expected positive integer MB");
+    }
+
+    constexpr unsigned long long kBytesPerMb = 1024ULL * 1024ULL;
+    if (mb > static_cast<unsigned long long>((std::numeric_limits<size_t>::max)() / kBytesPerMb)) {
+        throw std::runtime_error(std::string("Value too large for ") + optionName);
+    }
+
+    return static_cast<size_t>(mb * kBytesPerMb);
+}
 
 /**
  * @brief Parses and validates command-line options.
@@ -75,6 +110,8 @@ ParsedArgs parseCommandLine(int argc, char* argv[]) {
         {"dir", required_argument, nullptr, 'd'},
         {"encoding", required_argument, nullptr, 'e'},
         {"pattern", required_argument, nullptr, 'p'},
+        {"pattern-chunk-size", required_argument, nullptr, 'c'},
+        {"byte-chunk-size", required_argument, nullptr, 'b'},
         {nullptr, 0, nullptr, 0}
     };
 
@@ -95,6 +132,12 @@ ParsedArgs parseCommandLine(int argc, char* argv[]) {
             break;
         case 'p':
             args.pattern = optarg != nullptr ? optarg : "";
+            break;
+        case 'c':
+            args.scanConfig.pattern_chunk_size = parseChunkSizeMb(optarg, "--pattern-chunk-size");
+            break;
+        case 'b':
+            args.scanConfig.byte_search_chunk_size = parseChunkSizeMb(optarg, "--byte-chunk-size");
             break;
         default:
             throw std::runtime_error("Invalid command line arguments");
@@ -123,7 +166,9 @@ ParsedArgs parseCommandLine(int argc, char* argv[]) {
  * Supported long options:
  * - `--dir DIR` path to logs directory (default: `./logs`),
  * - `--encoding ENC` `ansi` or `utf16` (required),
- * - `--pattern PATTERN` search text (default: `Startup: MetaTrader 4 Server 4.00`).
+ * - `--pattern PATTERN` search text (default: `Startup: MetaTrader 4 Server 4.00`),
+ * - `--pattern-chunk-size MB` substring search window in MB (default: 1),
+ * - `--byte-chunk-size MB` byte boundary search window in MB (default: 64).
  *
  * Errors are printed to `stdout` by requirement.
  */
@@ -151,9 +196,9 @@ int main(int argc, char* argv[]) {
 
         std::unique_ptr<ISearchStrategy> strategy;
         if (args.encoding == "ansi") {
-            strategy = std::make_unique<SearchStrategyAnsi>(1024 * 1024);
+            strategy = std::make_unique<SearchStrategyAnsi>(args.scanConfig);
         } else if (args.encoding == "utf16") {
-            strategy = std::make_unique<SearchStrategyUtf16Le>(1024 * 1024);
+            strategy = std::make_unique<SearchStrategyUtf16Le>(args.scanConfig);
         } else {
             std::cout << "Invalid encoding, only 'ansi' or 'utf16' are supported" << std::endl;
             return -2;
@@ -168,7 +213,7 @@ int main(int argc, char* argv[]) {
         _setmode(_fileno(stdout), _O_BINARY);
 
         // Perform search and map internal result to required process exit codes.
-        LogScanner scanner(std::move(strategy), scannerFactory, 1024 * 1024);
+        LogScanner scanner(std::move(strategy), scannerFactory, args.scanConfig);
         const LogScanner::Result result = scanner.scan(files, args.pattern, std::cout);
 
         if (result == LogScanner::Result::Found) {
