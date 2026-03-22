@@ -136,6 +136,16 @@ int main(int argc, char* argv[]) {
     try {
         const ParsedArgs args = parseCommandLine(argc, argv);
 
+        if (!std::filesystem::exists(args.dir)) {
+            std::cout << "Log directory does not exist: " << args.dir << std::endl;
+            return -2;
+        }
+
+        if (!std::filesystem::is_directory(args.dir)) {
+            std::cout << "Path is not a directory: " << args.dir << std::endl;
+            return -2;
+        }
+
         // Discover candidate log files in descending date order.
         const std::vector<std::filesystem::path> files = LogFileProvider(args.dir).getFiles();
 

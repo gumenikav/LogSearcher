@@ -1,4 +1,5 @@
 import os
+from pathlib import Path
 
 import pytest
 
@@ -279,3 +280,95 @@ def test_pattern_in_second_file(tmp_path, encoding):
 
     assert returncode == 0
     assert custom_pattern == stdout  # found in the second file
+
+
+@pytest.mark.parametrize(
+    "case",
+    [
+        {
+            "name": "dir_exists_but_empty",
+            "kind": "empty_dir",
+            "expected": -1,
+        },
+        {
+            "name": "dir_missing",
+            "kind": "missing_dir",
+            "expected": -2,
+            "error_contains": "Log directory does not exist:",
+        },
+        {
+            "name": "path_is_file",
+            "kind": "path_is_file",
+            "expected": -2,
+            "error_contains": "Path is not a directory:",
+        },
+        {
+            "name": "dir_with_non_log_files",
+            "kind": "junk_files",
+            "expected": -1,
+        },
+    ],
+    ids=lambda case: case["name"],
+)
+def test_logs_dir_problems(tmp_path, case):
+    logs_path = tmp_path / "logs"
+
+    if case["kind"] == "empty_dir":
+        logs_path.mkdir(parents=True, exist_ok=True)
+    elif case["kind"] == "missing_dir":
+        # Intentionally do not create logs_path.
+        pass
+    elif case["kind"] == "path_is_file":
+        logs_path.write_text("this is not a directory", encoding="latin-1")
+    elif case["kind"] == "junk_files":
+        logs_path.mkdir(parents=True, exist_ok=True)
+        (logs_path / "note.txt").write_text("noise", encoding="latin-1")
+        (logs_path / "20260101.bin").write_bytes(b"\x00\x01\x02")
+        (logs_path / "server.log.bak").write_text("backup", encoding="latin-1")
+    else:
+        raise AssertionError(f"Unknown case kind: {case['kind']}")
+
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_path,
+        encoding="ansi",
+        pattern="Startup: MetaTrader 4 Server 4.00",
+        verbose=True,
+    )
+
+    assert returncode == case["expected"]
+    if case["expected"] == -2:
+        assert stdout != ""
+        assert case["error_contains"] in stdout
+    else:
+        assert stdout == ""
+
+
+def test_logs_dir_very_long_path(tmp_path):
+    # 300+ chars exceed Windows MAX_PATH=260
+    long_name = "a" * 300
+    long_path = tmp_path / long_name / "logs"
+    
+    # Try to create the directory; if Windows rejects it, that's the test!
+    try:
+        long_path.mkdir(parents=True, exist_ok=True)
+        created = True
+    except (FileNotFoundError, OSError):
+        # Windows can't create paths > 260 chars without \\?\ prefix
+        created = False
+
+    assert not created, "Test setup should not be able to create a path longer than MAX_PATH on Windows"
+
+    # Windows rejected the path; this is expected behavior for long paths
+    # Verify that app also rejects it
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=long_path,
+        encoding="ansi",
+        pattern="Startup: MetaTrader 4 Server 4.00",
+        verbose=True,
+    )
+    # Should return error code
+    assert returncode == -2
+    assert "Log directory does not exist:" in stdout
+
