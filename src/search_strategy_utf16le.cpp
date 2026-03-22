@@ -86,7 +86,15 @@ bool SearchStrategyUtf16Le::isValidFile(const std::filesystem::path& filePath) c
 
     const uint64_t fileSize = static_cast<uint64_t>(std::filesystem::file_size(filePath));
     if ((fileSize % kUtf16CharBytes) != 0) {
-        return false;
+        // Accept odd file size only for an allowed dangling 0x00 tail byte.
+        // This covers truncated/partial UTF-16 zero tails where byte-pair parity is broken.
+        file.clear();
+        file.seekg(static_cast<std::streamoff>(fileSize - 1), std::ios::beg);
+        char lastByte = 0;
+        file.read(&lastByte, 1);
+        if (file.gcount() != 1 || static_cast<unsigned char>(lastByte) != 0x00) {
+            return false;
+        }
     }
 
     const KnownBom bom = detectBom(bomBuffer.data(), bytesRead);

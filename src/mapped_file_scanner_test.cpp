@@ -72,6 +72,38 @@ TEST_F(MappedFileScannerTest, HandlesEmptyFile) {
     EXPECT_EQ(bwd.data, nullptr);
 }
 
+// What: verifies scanner can open files while another process holds write access.
+// Why: production logs may be written concurrently; scanner must not fail on sharing mode.
+// How: hold a writable handle with FILE_SHARE_READ|FILE_SHARE_WRITE, then construct scanner.
+TEST_F(MappedFileScannerTest, CanOpenWhenWriterHandleIsPresent) {
+    fs::path filePath = createFile("concurrent content", "shared_writer");
+
+    HANDLE writerHandle = CreateFileW(
+        filePath.c_str(),
+        GENERIC_WRITE,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
+        nullptr,
+        OPEN_EXISTING,
+        FILE_ATTRIBUTE_NORMAL,
+        nullptr
+    );
+    ASSERT_NE(writerHandle, INVALID_HANDLE_VALUE);
+
+    struct HandleGuard {
+        HANDLE h;
+        ~HandleGuard() {
+            if (h != nullptr && h != INVALID_HANDLE_VALUE) {
+                CloseHandle(h);
+            }
+        }
+    } guard{writerHandle};
+
+    EXPECT_NO_THROW({
+        MappedFileScanner scanner(filePath);
+        EXPECT_EQ(scanner.getFileSize(), 18);
+    });
+}
+
 // ============================================================================
 // 2. Forward Reading Tests
 // ============================================================================

@@ -16,7 +16,7 @@ MappedFileScanner::MappedFileScanner(const std::filesystem::path& filePath) {
     fileHandle_ = CreateFileW(
         filePath.c_str(),
         GENERIC_READ,
-        FILE_SHARE_READ,
+        FILE_SHARE_READ | FILE_SHARE_WRITE,
         nullptr,
         OPEN_EXISTING,
         FILE_ATTRIBUTE_NORMAL,

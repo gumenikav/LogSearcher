@@ -127,6 +127,28 @@ TEST_F(LogScannerUtf16IntegrationTest, Integration_Utf16TrailingZeros) {
     EXPECT_EQ(decodeUtf16LeOutput(output.str()), "ALERT");
 }
 
+// Scenario "UTF-16LE Odd Zero Tail"
+// What: validates end-to-end search when UTF-16LE file ends with a single dangling 0x00.
+// Why: tail zero count is not guaranteed to be even under partial writes.
+// How: append one 0x00 byte and verify scanner still finds ERROR line.
+TEST_F(LogScannerUtf16IntegrationTest, Integration_Utf16OddZeroTail) {
+    auto file = createUtf16LeFile("odd_tail.log", "INFO\nERROR: odd zero tail");
+    {
+        std::ofstream append(file, std::ios::binary | std::ios::app);
+        append.put(0x00);
+    }
+
+    std::vector<fs::path> files = { file };
+    std::ostringstream output;
+    auto utf16Strategy = std::make_unique<SearchStrategyUtf16Le>(65536);
+
+    LogScanner scanner(std::move(utf16Strategy), realScannerFactory, 65536);
+    auto result = scanner.scan(files, "ERROR", output);
+
+    EXPECT_EQ(result, LogScanner::Result::Found);
+    EXPECT_TRUE(decodeUtf16LeOutput(output.str()).find("ERROR: odd zero tail") != std::string::npos);
+}
+
 // Scenario "UTF-16LE Stops At First Match"
 // What: checks first-match short-circuit behavior across multiple UTF-16LE files.
 // Why: prevents unnecessary scanning after successful hit.

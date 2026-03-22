@@ -92,6 +92,28 @@ TEST_F(SearchStrategyUtf16LeTest, IsValidFile_AcceptsUtf16NoBomPureAscii) {
     EXPECT_TRUE(strategy_.isValidFile(file));
 }
 
+// Scenario "Odd Zero Tail Accepted"
+// What: validates odd file-size UTF-16LE when the dangling tail byte is 0x00.
+// Why: input may contain truncated zero tails that are not guaranteed to be pair-aligned.
+// How: append single 0x00 byte to valid UTF-16LE content and expect true.
+TEST_F(SearchStrategyUtf16LeTest, IsValidFile_AcceptsOddTrailingZeroByte) {
+    auto content = utf16leBomText("Hello");
+    content.push_back(0x00);
+    auto file = createFile("odd_zero_tail.log", content);
+    EXPECT_TRUE(strategy_.isValidFile(file));
+}
+
+// Scenario "Odd Non-Zero Tail Rejected"
+// What: validates odd file-size UTF-16LE is rejected when dangling byte is non-zero.
+// Why: non-zero dangling bytes indicate corrupted/incomplete code units.
+// How: append single non-zero byte to valid UTF-16LE content and expect false.
+TEST_F(SearchStrategyUtf16LeTest, IsValidFile_RejectsOddTrailingNonZeroByte) {
+    auto content = utf16leBomText("Hello");
+    content.push_back(0x41);
+    auto file = createFile("odd_nonzero_tail.log", content);
+    EXPECT_FALSE(strategy_.isValidFile(file));
+}
+
 // ============================================================================
 // encodePattern Tests
 // ============================================================================
