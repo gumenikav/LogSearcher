@@ -1,0 +1,98 @@
+import os
+import time
+from datetime import date, timedelta
+
+import pytest
+
+from logsearch_tester import run_binary
+
+
+BINARY_PATH = os.path.abspath(
+    os.path.join(os.path.dirname(__file__), "..", "build", "logsearch.exe")
+)
+
+
+def _write_sparse_zero_file(path, size_bytes):
+    with open(path, "wb") as handle:
+        if size_bytes > 0:
+            handle.seek(size_bytes - 1)
+            handle.write(b"\x00")
+
+
+def _date_filename(index):
+    base = date(2020, 1, 1)
+    current = base + timedelta(days=index)
+    return current.strftime("%Y%m%d") + ".log"
+
+
+def _scenario_sizes(scenario):
+    mib = 1024 * 1024
+    gib = 1024 * mib
+
+    if scenario == "20_files_500mb":
+        return [500 * mib] * 20
+    if scenario == "10_files_1gb":
+        return [1 * gib] * 10
+    if scenario == "1_file_10gb":
+        return [10 * gib]
+    if scenario == "mixed_sizes_10gb":
+        return [4 * gib, 3 * gib, 2 * gib, 1 * gib]
+    raise AssertionError(f"Unknown scenario: {scenario}")
+
+
+@pytest.mark.performance
+@pytest.mark.parametrize(
+    "scenario",
+    [
+        "20_files_500mb",
+        "10_files_1gb",
+        "1_file_10gb",
+        "mixed_sizes_10gb",
+    ],
+)
+def test_performance_benchmark(tmp_path, scenario, request):
+    """Performance benchmark for logsearch.exe over large sparse datasets.
+
+    This test is skipped by default and is intended to run only with
+    --performance-only.
+    """
+    try:
+        benchmark = request.getfixturevalue("benchmark")
+    except pytest.FixtureLookupError:
+        # pytest-benchmark plugin is optional in local environments.
+        pytest.skip("pytest-benchmark plugin is not installed")
+
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    sizes = _scenario_sizes(scenario)
+    for i, size in enumerate(sizes):
+        file_path = logs_dir / _date_filename(i)
+        _write_sparse_zero_file(file_path, size)
+
+    total_bytes = sum(sizes)
+
+    def _run_once():
+        start = time.perf_counter()
+        returncode, stdout = run_binary(
+            binary_path=BINARY_PATH,
+            dir_path=logs_dir,
+            encoding="ansi",
+            pattern="PERF_PATTERN_THAT_SHOULD_NOT_EXIST",
+            verbose=False,
+        )
+        elapsed = time.perf_counter() - start
+        return returncode, stdout, elapsed
+
+    # Single heavy run per scenario; benchmark still captures standardized output.
+    returncode, stdout, elapsed = benchmark.pedantic(
+        _run_once,
+        iterations=1,
+        rounds=1,
+        warmup_rounds=0,
+    )
+
+    # Perf scenarios are expected to scan and report "not found".
+    assert returncode == -1, f"Unexpected code={returncode}, stdout={stdout!r}"
+    assert stdout == ""
+
