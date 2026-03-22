@@ -18,6 +18,10 @@ add_library(search_strategy_utf16le STATIC
     search_strategy_utf16le.cpp
 )
 
+# NOTE: /EHa is required for _set_se_translator in main.cpp to translate
+# Windows SEH exceptions into C++ exceptions (SEHException).
+add_compile_options(/EHa)
+
 set(STATIC_LIB_TARGETS
     log_files_provider
     mapped_file_scanner
@@ -79,6 +83,10 @@ add_executable(log_scanner_utf16le_integration_test
     log_scanner_utf16le_integration_test.cpp
 )
 
+add_executable(logsearch
+    main.cpp
+)
+
 target_link_libraries(log_scanner_test
     PRIVATE
         log_scanner
@@ -117,6 +125,15 @@ target_link_libraries(log_scanner_utf16le_integration_test
         GTest::gtest_main
 )
 
+target_link_libraries(logsearch
+    PRIVATE
+        log_files_provider
+        log_scanner
+        search_strategy_ansi
+        search_strategy_utf16le
+        mapped_file_scanner
+)
+
 # Put test binaries directly into the root of the build directory.
 set(TEST_TARGETS
     log_files_provider_test
@@ -138,12 +155,12 @@ foreach(target IN LISTS TEST_TARGETS)
     )
 endforeach()
 
-set_target_properties(log_files_provider PROPERTIES
-    ARCHIVE_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
-    ARCHIVE_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
-    ARCHIVE_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
-    ARCHIVE_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
-    ARCHIVE_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
+set_target_properties(logsearch PROPERTIES
+    RUNTIME_OUTPUT_DIRECTORY "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_DEBUG "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELEASE "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_MINSIZEREL "${CMAKE_BINARY_DIR}"
+    RUNTIME_OUTPUT_DIRECTORY_RELWITHDEBINFO "${CMAKE_BINARY_DIR}"
 )
 
 include(GoogleTest)

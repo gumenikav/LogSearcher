@@ -1,0 +1,175 @@
+#include "log_scanner.h"
+#include "search_strategy_ansi.h"
+#include "search_strategy_utf16le.h"
+#include "mapped_file_scanner.h"
+#include "log_files_provider.h"
+
+#include <getopt.h>
+#include <iostream>
+#include <memory>
+#include <exception>
+#include <eh.h>
+#include <windows.h>
+
+#include <stdexcept>
+#include <string>
+#include <vector>
+
+/**
+ * @file main.cpp
+ * @brief CLI entry point for the logsearch utility.
+ *
+ * @details
+ * This file wires together:
+ * - command-line argument parsing (`--dir`, `--encoding`, `--pattern`),
+ * - SEH-to-C++ exception translation for Windows,
+ * - strategy selection (ANSI or UTF-16LE),
+ * - scanner execution and process exit code mapping.
+ */
+
+/**
+ * @brief C++ wrapper exception for translated Windows SEH faults.
+ */
+class SEHException : public std::runtime_error {
+public:
+    /**
+     * @brief Constructs an exception message from the SEH error code.
+     * @param code Native SEH exception code.
+     */
+    explicit SEHException(unsigned int code)
+        : std::runtime_error("SEH Exception: 0x" + std::to_string(code)) {}
+};
+
+/**
+ * @brief Translates SEH exceptions into C++ exceptions.
+ * @param u SEH exception code.
+ * @param Unused SEH context pointer.
+ * @throws SEHException Always throws a translated exception.
+ */
+void se_trans_func(unsigned int u, EXCEPTION_POINTERS*) {
+    throw SEHException(u);
+}
+
+/**
+ * @brief Parsed command-line values for the utility.
+ */
+struct ParsedArgs {
+    std::string dir = "./logs";
+    std::string encoding;
+    std::string pattern = "Startup: MetaTrader 4 Server 4.00";
+};
+
+/**
+ * @brief Parses and validates command-line options.
+ * @param argc Argument count.
+ * @param argv Argument values.
+ * @return ParsedArgs with defaults applied for omitted optional values.
+ * @throws std::runtime_error on invalid format or unsupported positional arguments.
+ */
+ParsedArgs parseCommandLine(int argc, char* argv[]) {
+    ParsedArgs args;
+
+    static option longOptions[] = {
+        {"dir", required_argument, nullptr, 'd'},
+        {"encoding", required_argument, nullptr, 'e'},
+        {"pattern", required_argument, nullptr, 'p'},
+        {nullptr, 0, nullptr, 0}
+    };
+
+    opterr = 0;
+    int optionIndex = 0;
+    while (true) {
+        const int c = getopt_long(argc, argv, "", longOptions, &optionIndex);
+        if (c == -1) {
+            break;
+        }
+
+        switch (c) {
+        case 'd':
+            args.dir = optarg != nullptr ? optarg : "";
+            break;
+        case 'e':
+            args.encoding = optarg != nullptr ? optarg : "";
+            break;
+        case 'p':
+            args.pattern = optarg != nullptr ? optarg : "";
+            break;
+        default:
+            throw std::runtime_error("Invalid command line arguments");
+        }
+    }
+
+    if (optind < argc) {
+        throw std::runtime_error("Unexpected positional arguments");
+    }
+
+    if (args.encoding.empty()) {
+        throw std::runtime_error("Missing required argument: --encoding");
+    }
+
+    return args;
+}
+
+/**
+ * @brief Executes log search from command line parameters.
+ *
+ * @param argc Argument count.
+ * @param argv Argument values.
+ * @return `0` when a record is found, `-1` when not found, `-2` on errors.
+ *
+ * @details
+ * Supported long options:
+ * - `--dir DIR` path to logs directory (default: `./logs`),
+ * - `--encoding ENC` `ansi` or `utf16` (required),
+ * - `--pattern PATTERN` search text (default: `Startup: MetaTrader 4 Server 4.00`).
+ *
+ * Errors are printed to `stdout` by requirement.
+ */
+int main(int argc, char* argv[]) {
+    // NOTE: This requires MSVC /EHa (configured in CMake) so SEH exceptions
+    // can be translated into C++ exceptions via _set_se_translator.
+    // Enable SEH to C++ exception translation before any operational logic.
+    _set_se_translator(se_trans_func);
+
+    try {
+        const ParsedArgs args = parseCommandLine(argc, argv);
+
+        // Discover candidate log files in descending date order.
+        const std::vector<std::filesystem::path> files = LogFileProvider(args.dir).getFiles();
+
+        std::unique_ptr<ISearchStrategy> strategy;
+        if (args.encoding == "ansi") {
+            strategy = std::make_unique<SearchStrategyAnsi>(1024 * 1024);
+        } else if (args.encoding == "utf16") {
+            strategy = std::make_unique<SearchStrategyUtf16Le>(1024 * 1024);
+        } else {
+            std::cout << "Invalid encoding, only 'ansi' or 'utf16' are supported" << std::endl;
+            return -2;
+        }
+
+        // Factory used by scanner to create mapped file readers.
+        LogScanner::ScannerFactory scannerFactory = [](const std::filesystem::path& path) {
+            return std::make_unique<MappedFileScanner>(path);
+        };
+
+        // Perform search and map internal result to required process exit codes.
+        LogScanner scanner(std::move(strategy), scannerFactory, 1024 * 1024);
+        const LogScanner::Result result = scanner.scan(files, args.pattern, std::cout);
+
+        if (result == LogScanner::Result::Found) {
+            return 0;
+        }
+
+        if (result == LogScanner::Result::NotFound) {
+            return -1;
+        }
+
+        return -2;
+    } catch (const std::exception& e) {
+        std::cout << e.what() << std::endl;
+        return -2;
+    } catch (...) {
+        std::cout << "Unknown exception" << std::endl;
+        return -2;
+    }
+}
