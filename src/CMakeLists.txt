@@ -75,6 +75,10 @@ add_executable(log_scanner_ansi_integration_test
     log_scanner_ansi_integration_test.cpp
 )
 
+add_executable(log_scanner_utf16le_integration_test
+    log_scanner_utf16le_integration_test.cpp
+)
+
 target_link_libraries(log_scanner_test
     PRIVATE
         log_scanner
@@ -105,6 +109,14 @@ target_link_libraries(log_scanner_ansi_integration_test
         GTest::gtest_main
 )
 
+target_link_libraries(log_scanner_utf16le_integration_test
+    PRIVATE
+        log_scanner
+        search_strategy_utf16le
+        mapped_file_scanner
+        GTest::gtest_main
+)
+
 # Чтобы бинарники тестов оказались прямо в корне сборочного каталога build.
 set(TEST_TARGETS
     log_files_provider_test
@@ -113,6 +125,7 @@ set(TEST_TARGETS
     search_strategy_ansi_test
     search_strategy_utf16le_test
     log_scanner_ansi_integration_test
+    log_scanner_utf16le_integration_test
 )
 
 foreach(target IN LISTS TEST_TARGETS)

@@ -52,6 +52,10 @@ protected:
 // ANSI Integration Tests
 // ============================================================================
 
+// Scenario "ANSI Normal Match"
+// What: verifies full integration pipeline on a regular ANSI file with middle-line match.
+// Why: confirms scanner + strategy cooperation returns the exact matching record.
+// How: scan one ANSI file with INFO/ERROR/DEBUG lines and assert extracted ERROR line.
 TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiNormalMatch) {
     // Single file with match in middle of log line
     auto file1 = createAnsiFile("app1.log", "INFO: Startup\nERROR: Database connection failed\nDEBUG: Retry");
@@ -67,6 +71,10 @@ TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiNormalMatch) {
     EXPECT_EQ(output.str(), "ERROR: Database connection failed\n");
 }
 
+// Scenario "ANSI Trailing Zeros"
+// What: validates behavior when ANSI file has trailing null bytes.
+// Why: logical end detection must trim null tail and still return correct match line.
+// How: append \0 bytes after ALERT and assert only ALERT text is emitted.
 TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiTrailingZeros) {
     // File with trailing null bytes - findLastDataOffset must trim them
     auto file1 = createAnsiFile("app2_zeros.log", "WARNING: Low memory\nALERT\0\0\0");
@@ -82,6 +90,10 @@ TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiTrailingZeros) {
     EXPECT_EQ(output.str(), "ALERT");  // Trailing zeros trimmed
 }
 
+// Scenario "ANSI Stops At First Match"
+// What: checks multi-file scan stops once first matching file is found.
+// Why: avoids unnecessary I/O and preserves expected first-hit behavior.
+// How: provide three files with match only in second and assert second-file output.
 TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiMultipleFiles_StopsAtFirstMatch) {
     // File1: No match, File2: Match, File3: Should NOT be processed
     auto file1 = createAnsiFile("no_match.log", "INFO only");
@@ -100,6 +112,10 @@ TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiMultipleFiles_StopsAtFirst
     // File3 was never processed - no side effects
 }
 
+// Scenario "ANSI Skips UTF-16 Input"
+// What: verifies ANSI strategy ignores UTF-16 file and continues scanning others.
+// Why: incompatible encoding must not produce false matches or decode errors.
+// How: place UTF-16 file before ANSI file and assert result comes from ANSI file.
 TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiUtf16FileSkipped) {
     // UTF-16 file should be rejected by isValidFile
     auto utf16File = createUtf16LeFile("unicode.log", L"ERROR in UTF-16");
@@ -120,6 +136,10 @@ TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiUtf16FileSkipped) {
 // Edge Cases
 // ============================================================================
 
+// Scenario "ANSI Empty Files"
+// What: confirms empty files produce NotFound without output.
+// Why: scanner should handle empty sources gracefully.
+// How: scan two empty files for absent pattern and assert NotFound + empty stream.
 TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiEmptyFiles) {
     auto empty1 = createAnsiFile("empty1.log", "");
     auto empty2 = createAnsiFile("empty2.log", "");
@@ -135,6 +155,10 @@ TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiEmptyFiles) {
     EXPECT_TRUE(output.str().empty());
 }
 
+// Scenario "ANSI Pattern Across Chunks"
+// What: validates pattern detection when match spans chunk boundaries.
+// Why: overlap logic is critical for correctness on large files/chunked reads.
+// How: use small chunk size and assert full line extraction still succeeds.
 TEST_F(LogScannerAnsiIntegrationTest, Integration_AnsiPatternSpanningChunks) {
     // Pattern crosses chunk boundary (10-byte chunks)
     auto file = createAnsiFile("chunk_boundary.log", "12345678ERROR6789012345");

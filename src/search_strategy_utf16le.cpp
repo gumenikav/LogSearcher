@@ -169,7 +169,7 @@ uint64_t SearchStrategyUtf16Le::findDataEnd(MappedFileScanner& scanner, uint64_t
         }
     }
 
-    return scanner.getFileSize();
+    return findLastDataOffset(scanner);
 }
 
 // ============================================================================
