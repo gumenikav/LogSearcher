@@ -1,10 +1,9 @@
 import os
-import time
 from datetime import date, timedelta
 
 import pytest
 
-from logsearch_tester import run_binary
+from logsearch_tester import run_binary_with_metrics
 
 
 BINARY_PATH = os.path.abspath(
@@ -71,17 +70,24 @@ def test_performance_benchmark(tmp_path, scenario, request):
         _write_sparse_zero_file(file_path, size)
 
     total_bytes = sum(sizes)
+    mib = 1024 * 1024
 
     def _run_once():
-        start = time.perf_counter()
-        returncode, stdout = run_binary(
+        returncode, stdout, metrics = run_binary_with_metrics(
             binary_path=BINARY_PATH,
             dir_path=logs_dir,
             encoding="ansi",
             pattern="PERF_PATTERN_THAT_SHOULD_NOT_EXIST",
-            verbose=False,
         )
-        elapsed = time.perf_counter() - start
+        elapsed = metrics["elapsed_sec"]
+        peak_rss_mib = metrics["peak_rss_bytes"] / mib
+        peak_wset_mib = metrics["peak_working_set_bytes"] / mib
+        benchmark.extra_info["scenario"] = scenario
+        benchmark.extra_info["files_count"] = len(sizes)
+        benchmark.extra_info["total_size_gib"] = total_bytes / (1024 * mib)
+        benchmark.extra_info["peak_rss_mib"] = round(peak_rss_mib, 2)
+        benchmark.extra_info["peak_working_set_mib"] = round(peak_wset_mib, 2)
+        benchmark.extra_info["psutil_used"] = metrics["psutil_used"]
         return returncode, stdout, elapsed
 
     # Single heavy run per scenario; benchmark still captures standardized output.

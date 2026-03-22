@@ -2,6 +2,12 @@ import os
 import random
 import subprocess
 import ctypes
+import time
+
+try:
+    import psutil  # type: ignore
+except Exception:  # pragma: no cover - optional dependency in test env
+    psutil = None
 
 
 class LogGenerator:
@@ -107,6 +113,16 @@ def normalize_exit_code(code):
     return ctypes.c_int32(code).value
 
 
+def _decode_stdout(stdout_bytes, encoding, return_code):
+    # On success (0), stdout contains the matched record in requested log encoding.
+    # On non-zero codes, stdout contains diagnostics printed as ordinary narrow text.
+    if return_code == 0:
+        decode_encoding = "latin-1" if encoding == "ansi" else "utf-16-le"
+    else:
+        decode_encoding = "latin-1"
+    return stdout_bytes.decode(decode_encoding, errors="replace")
+
+
 def run_binary(binary_path, dir_path, encoding, pattern, verbose=True, full_output=False):
     completed = subprocess.run(
         [
@@ -121,14 +137,7 @@ def run_binary(binary_path, dir_path, encoding, pattern, verbose=True, full_outp
         capture_output=True,
     )
     code = normalize_exit_code(completed.returncode)
-    # On success (0), stdout contains the matched record in requested log encoding.
-    # On non-zero codes, stdout contains diagnostics printed as ordinary narrow text.
-    if code == 0:
-        decode_encoding = "latin-1" if encoding == "ansi" else "utf-16-le"
-    else:
-        decode_encoding = "latin-1"
-
-    stdout_text = completed.stdout.decode(decode_encoding, errors="replace")
+    stdout_text = _decode_stdout(completed.stdout, encoding, code)
     if verbose:
         print(f"[{encoding.upper()}] RETURN CODE: {code}")
         print(f"[{encoding.upper()}] STDOUT LENGTH: {len(stdout_text)} bytes")
@@ -141,6 +150,73 @@ def run_binary(binary_path, dir_path, encoding, pattern, verbose=True, full_outp
 
         print(f"[{encoding.upper()}] {"END"}")
     return normalize_exit_code(completed.returncode), stdout_text
+
+
+def run_binary_with_metrics(
+    binary_path,
+    dir_path,
+    encoding,
+    pattern,
+    sample_interval_sec=0.02,
+):
+    """Run binary and collect lightweight process memory metrics.
+
+    Returns:
+        (returncode, stdout_text, metrics)
+
+    metrics fields:
+        peak_rss_bytes: max observed RSS while process was running
+        peak_working_set_bytes: max observed Windows working set peak (if available)
+        elapsed_sec: wall-clock duration
+        psutil_used: whether psutil metrics were collected
+    """
+    command = [
+        os.fspath(binary_path),
+        "--dir",
+        os.fspath(dir_path),
+        "--encoding",
+        encoding,
+        "--pattern",
+        pattern,
+    ]
+
+    start = time.perf_counter()
+    proc = subprocess.Popen(command, stdout=subprocess.PIPE, stderr=subprocess.PIPE)
+
+    peak_rss = 0
+    peak_wset = 0
+    ps_proc = None
+    if psutil is not None:
+        try:
+            ps_proc = psutil.Process(proc.pid)
+        except Exception:
+            ps_proc = None
+
+    while proc.poll() is None:
+        if ps_proc is not None:
+            try:
+                mem = ps_proc.memory_info()
+                rss = int(getattr(mem, "rss", 0))
+                peak_rss = max(peak_rss, rss)
+                wset = int(getattr(mem, "peak_wset", rss))
+                peak_wset = max(peak_wset, wset)
+            except Exception:
+                pass
+        time.sleep(sample_interval_sec)
+
+    stdout_bytes, _ = proc.communicate()
+    elapsed = time.perf_counter() - start
+    code = normalize_exit_code(proc.returncode)
+    stdout_text = _decode_stdout(stdout_bytes, encoding, code)
+
+    metrics = {
+        "peak_rss_bytes": peak_rss,
+        "peak_working_set_bytes": peak_wset,
+        "elapsed_sec": elapsed,
+        "psutil_used": ps_proc is not None,
+    }
+
+    return code, stdout_text, metrics
 
 
 def run_binary_raw(binary_path, args, verbose=True):
