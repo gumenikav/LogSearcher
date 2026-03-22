@@ -1,9 +1,10 @@
 import os
+import random
 from pathlib import Path
 
 import pytest
 
-from logsearch_tester import LogGenerator, run_binary
+from logsearch_tester import LogGenerator, run_binary, run_binary_raw
 
 
 BINARY_PATH = os.path.abspath(
@@ -16,6 +17,12 @@ def _write_sparse_zero_file(path, size_bytes):
         if size_bytes > 0:
             handle.seek(size_bytes - 1)
             handle.write(b"\x00")
+
+
+def _write_random_binary_file(path, size_bytes, seed):
+    rng = random.Random(seed)
+    data = bytes(rng.getrandbits(8) for _ in range(size_bytes))
+    path.write_bytes(data)
 
 
 @pytest.mark.parametrize(
@@ -75,6 +82,51 @@ def test_extreme_cases(tmp_path, case):
     assert stdout == ""
 
 
+@pytest.mark.fuzz
+@pytest.mark.parametrize("encoding", ["ansi", "utf16"])
+def test_binary_garbage_fuzz_smoke(tmp_path, encoding, request):
+    """Fuzz-smoke test: utility should not crash on random binary .log files.
+
+    We intentionally generate valid .log names with random binary payloads,
+    including a file with MZ header to mimic executable-like content.
+    """
+    attempts = request.config.getoption("--fuzz-attempts")
+    assert attempts > 0, "--fuzz-attempts must be > 0"
+
+    # Extremely unlikely to appear in random payloads.
+    pattern = "FUZZ_NEVER_MATCH__MetaTrader_4_Server__" + ("X" * 80)
+
+    for attempt in range(attempts):
+        logs_dir = tmp_path / f"logs_{encoding}_{attempt}"
+        logs_dir.mkdir(parents=True, exist_ok=True)
+        seed = 10000 + attempt * 97 + (1 if encoding == "utf16" else 0)
+
+        # Random binary corpus in valid log filenames so provider includes them.
+        for day in range(1, 11):
+            file_path = logs_dir / f"202601{day:02d}.log"
+            # Mix odd/even sizes to stress UTF-16 validator boundaries.
+            size = 257 + day * 31
+            _write_random_binary_file(file_path, size_bytes=size, seed=seed * 100 + day)
+
+        # Add executable-like signature in one file (MZ + random tail).
+        exe_like = logs_dir / "20260120.log"
+        mz_tail = bytes(random.Random(seed * 1000 + 20).getrandbits(8) for _ in range(1022))
+        exe_like.write_bytes(b"MZ" + mz_tail)
+
+        returncode, stdout = run_binary(
+            binary_path=BINARY_PATH,
+            dir_path=logs_dir,
+            encoding=encoding,
+            pattern=pattern,
+            verbose=True,
+        )
+
+        # Robustness contract: no crashes; semantic result may be:
+        # -1 (processed compatible files, no match) or -2 (all incompatible).
+        assert returncode in (-1, -2), f"attempt={attempt}, encoding={encoding}, stdout={stdout!r}"
+        assert pattern not in stdout, f"attempt={attempt}, encoding={encoding}"
+
+
 @pytest.mark.parametrize(
     "encoding, pattern_pos, include_bom",
     [
@@ -124,6 +176,109 @@ def test_simple_match(tmp_path, encoding, pattern_pos, include_bom):
 
     assert returncode == 0
     assert custom_pattern == stdout
+
+
+@pytest.mark.parametrize(
+    "encoding,line_ending",
+    [
+        ("ansi", "\n"),
+        ("ansi", "\r\n"),
+        ("utf16", "\n"),
+        ("utf16", "\r\n"),
+    ],
+    ids=["ansi_lf", "ansi_crlf", "utf16_lf", "utf16_crlf"],
+)
+def test_line_endings_lf_and_crlf(tmp_path, encoding, line_ending):
+    """Ensure scanner extracts exactly one record for LF and CRLF line endings."""
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    pattern = "Startup: MetaTrader 4 Server 4.00"
+    pattern_string = f"This is our test string prefix {pattern} This is our test string suffix"
+    generator = LogGenerator(
+        dir_path=logs_dir,
+        filename="20260101.log",
+        encoding=encoding,
+        line_ending=line_ending,
+    )
+    generator.generate(
+        max_size_bytes=10240,
+        custom_pattern=pattern_string,
+        pattern_pos="middle",
+    )
+
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding=encoding,
+        pattern=pattern,
+        verbose=True,
+    )
+
+    assert returncode == 0
+    assert stdout == pattern_string
+
+
+# ========== ARGUMENT VALIDATION TESTS ==========
+
+def test_argument_validation_missing_encoding(tmp_path):
+    """Test that missing --encoding returns appropriate error."""
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    returncode, stdout = run_binary_raw(
+        binary_path=BINARY_PATH,
+        args=["--dir", str(logs_dir), "--pattern", "test"],
+        verbose=True,
+    )
+    
+    assert returncode == -2
+    assert "missing required argument: --encoding" in stdout.lower()
+
+
+def test_argument_validation_invalid_encoding(tmp_path):
+    """Test that invalid encoding value returns appropriate error."""
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    returncode, stdout = run_binary_raw(
+        binary_path=BINARY_PATH,
+        args=["--encoding", "invalid", "--dir", str(logs_dir)],
+        verbose=True,
+    )
+    
+    assert returncode == -2
+    assert "invalid encoding" in stdout.lower()
+
+
+def test_argument_validation_unexpected_positional(tmp_path):
+    """Test that unexpected positional arguments return appropriate error."""
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    returncode, stdout = run_binary_raw(
+        binary_path=BINARY_PATH,
+        args=["--encoding", "ansi", "--dir", str(logs_dir), "extra_arg"],
+        verbose=True,
+    )
+    
+    assert returncode == -2
+    assert "unexpected positional" in stdout.lower()
+
+
+def test_argument_validation_invalid_flag(tmp_path):
+    """Test that invalid option flags return appropriate error."""
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir()
+    
+    returncode, stdout = run_binary_raw(
+        binary_path=BINARY_PATH,
+        args=["--encoding", "ansi", "--unknown-flag", "value"],
+        verbose=True,
+    )
+    
+    assert returncode == -2
+    assert "invalid command" in stdout.lower()
 
 
 @pytest.mark.parametrize(

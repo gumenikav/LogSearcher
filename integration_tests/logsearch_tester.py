@@ -5,13 +5,16 @@ import ctypes
 
 
 class LogGenerator:
-    def __init__(self, dir_path, filename, encoding, include_bom=True):
+    def __init__(self, dir_path, filename, encoding, include_bom=True, line_ending="\r\n"):
         self.dir_path = os.fspath(dir_path)
         self.filename = filename
         self.encoding = encoding
         self.include_bom = include_bom
+        self.line_ending = line_ending
         if self.encoding not in ("ansi", "utf16"):
             raise ValueError("encoding must be 'ansi' or 'utf16'")
+        if self.line_ending not in ("\n", "\r\n", "\r"):
+            raise ValueError("line_ending must be one of: '\\n', '\\r\\n', '\\r'")
 
     @property
     def file_path(self):
@@ -25,7 +28,7 @@ class LogGenerator:
     def _regular_line_bytes(self, line_num, line_size_range):
         min_size, max_size = line_size_range
         prefix = f"{line_num} {self.filename}: This is line {line_num}, payload "
-        base_line = prefix + "======\r\n"
+        base_line = prefix + "======" + self.line_ending
         base_bytes = self._encode(base_line)
 
         if len(base_bytes) > max_size:
@@ -41,11 +44,11 @@ class LogGenerator:
         extra_bytes = target_size - len(base_bytes)
         extra_eq = extra_bytes // step
 
-        line = prefix + ("=" * extra_eq) + "\r\n"
+        line = prefix + ("=" * extra_eq) + self.line_ending
         return self._encode(line)
 
     def _pattern_line_bytes(self, line_num, custom_pattern):
-        line = f"{custom_pattern}\r\n"
+        line = custom_pattern + self.line_ending
         return self._encode(line)
 
     def generate(self, max_size_bytes, line_size_range=(100, 512), tail_zeros_cnt=0, custom_pattern=None, pattern_pos="middle", include_bom=None):
@@ -117,9 +120,16 @@ def run_binary(binary_path, dir_path, encoding, pattern, verbose=True, full_outp
         ],
         capture_output=True,
     )
-    stdout_text = completed.stdout.decode("latin-1" if encoding == "ansi" else "utf-16-le", errors="replace")
+    code = normalize_exit_code(completed.returncode)
+    # On success (0), stdout contains the matched record in requested log encoding.
+    # On non-zero codes, stdout contains diagnostics printed as ordinary narrow text.
+    if code == 0:
+        decode_encoding = "latin-1" if encoding == "ansi" else "utf-16-le"
+    else:
+        decode_encoding = "latin-1"
+
+    stdout_text = completed.stdout.decode(decode_encoding, errors="replace")
     if verbose:
-        code = normalize_exit_code(completed.returncode)
         print(f"[{encoding.upper()}] RETURN CODE: {code}")
         print(f"[{encoding.upper()}] STDOUT LENGTH: {len(stdout_text)} bytes")
         print(f"[{encoding.upper()}] STDOUT SIZE: {len(completed.stdout)} bytes")
@@ -130,4 +140,30 @@ def run_binary(binary_path, dir_path, encoding, pattern, verbose=True, full_outp
             print(f"[{encoding.upper()}] STDOUT PREVIEW: {stdout_text[:150]!r}...")
 
         print(f"[{encoding.upper()}] {"END"}")
+    return normalize_exit_code(completed.returncode), stdout_text
+
+
+def run_binary_raw(binary_path, args, verbose=True):
+    """Run binary with arbitrary command-line arguments.
+    
+    Args:
+        binary_path: Path to logsearch.exe
+        args: List of command-line arguments (e.g., ["--encoding", "ansi", "--pattern", "test"])
+        verbose: Print debug output
+        
+    Returns:
+        (returncode, stdout_text) tuple
+    """
+    completed = subprocess.run(
+        [os.fspath(binary_path)] + args,
+        capture_output=True,
+    )
+    # Try to decode as latin-1 (most permissive for error text)
+    stdout_text = completed.stdout.decode("latin-1", errors="replace")
+    
+    if verbose:
+        code = normalize_exit_code(completed.returncode)
+        print(f"[RAW] RETURN CODE: {code}")
+        print(f"[RAW] STDOUT: {stdout_text!r}")
+    
     return normalize_exit_code(completed.returncode), stdout_text
