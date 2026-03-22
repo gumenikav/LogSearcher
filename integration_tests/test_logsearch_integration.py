@@ -120,3 +120,123 @@ def test_simple_match(tmp_path, encoding, pattern_pos, include_bom):
 
     assert returncode == 0
     assert custom_pattern == stdout
+
+
+@pytest.mark.parametrize(
+    "encoding, pattern_pos, tail_zeros_cnt",
+    [
+        # ANSI
+        ("ansi", "start", 0),
+        ("ansi", "middle", 1000),
+        ("ansi", "end", 10000),
+        # UTF-16
+        ("utf16", "start", 0),
+        ("utf16", "middle", 1000),
+        ("utf16", "end", 10000),
+        # Edge cases
+        ("ansi", "end", 0),       # pattern at end, no trailing zeros
+        ("utf16", "end", 50000),  # pattern at end, many trailing zeros
+    ],
+)
+def test_tail_zeros(tmp_path, encoding, pattern_pos, tail_zeros_cnt):
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    custom_pattern = (
+        "This is our test string prefix Startup: MetaTrader 4 Server 4.00 "
+        "This is our test string suffix"
+    )
+
+    generator = LogGenerator(
+        dir_path=logs_dir,
+        filename="20260101.log",
+        encoding=encoding,
+    )
+    generator.generate(
+        max_size_bytes=max(20480, tail_zeros_cnt + 4096),
+        custom_pattern=custom_pattern,
+        pattern_pos=pattern_pos,
+        tail_zeros_cnt=tail_zeros_cnt,
+    )
+
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding=encoding,
+        pattern="Startup: MetaTrader 4 Server 4.00",
+        verbose=True,
+        full_output=True,
+    )
+
+    assert returncode == 0
+    assert custom_pattern == stdout
+
+
+def _make_single_line_file(path, encoding, line_size_bytes, tail_zeros_cnt, pattern) -> str:
+    """Write a file with exactly one line: [BOM] + padding + pattern + CRLF + tail zeros.
+
+    The padding fills the space before the pattern with 'A' characters so the total
+    file size is approximately line_size_bytes. This exercises findDataStart scanning
+    backward through a large run of data with no intermediate newlines.
+
+    Returns the full expected line string (padding + pattern) that logsearch will output.
+    """
+    bom = b"\xFF\xFE" if encoding == "utf16" else b""
+    if encoding == "utf16":
+        pattern_line = (pattern + "\r\n").encode("utf-16-le")
+        pad_unit = b"A\x00"
+    else:
+        pattern_line = (pattern + "\r\n").encode("latin-1")
+        pad_unit = b"A"
+
+    unit = len(pad_unit)
+    content_size = line_size_bytes - len(bom) - tail_zeros_cnt
+    pad_units = max(0, content_size - len(pattern_line)) // unit
+
+    with open(path, "wb") as f:
+        f.write(bom)
+        f.write(pad_unit * pad_units)
+        f.write(pattern_line)
+        if tail_zeros_cnt > 0:
+            f.write(b"\x00" * tail_zeros_cnt)
+
+    return "A" * pad_units + pattern
+
+
+@pytest.mark.parametrize(
+    "encoding, line_size_bytes, tail_zeros_cnt, full_output",
+    [
+        # Small line
+        ("ansi", 100, 0, True),
+        ("utf16", 100, 0, True),
+        # Medium — 1 MB
+        ("ansi", 1024 * 1024, 1000, False),
+        ("utf16", 1024 * 1024, 1000, False),
+        # Large — 100 MB (skip full stdout print to keep output manageable)
+        ("ansi", 100 * 1024 * 1024, 10000, False),
+        ("utf16", 100 * 1024 * 1024, 10000, False),
+    ],
+)
+def test_single_line(tmp_path, encoding, line_size_bytes, tail_zeros_cnt, full_output):
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    custom_pattern = (
+        "This is our test string prefix Startup: MetaTrader 4 Server 4.00 "
+        "This is our test string suffix"
+    )
+
+    file_path = logs_dir / "20260101.log"
+    expected = _make_single_line_file(file_path, encoding, line_size_bytes, tail_zeros_cnt, custom_pattern)
+
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding=encoding,
+        pattern="Startup: MetaTrader 4 Server 4.00",
+        verbose=True,
+        full_output=full_output,
+    )
+
+    assert returncode == 0
+    assert expected == stdout
