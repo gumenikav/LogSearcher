@@ -13,6 +13,7 @@ except Exception:  # pragma: no cover - optional dependency in test env
 
 class LogGenerator:
     def __init__(self, dir_path, filename, encoding, include_bom=True, line_ending="\r\n"):
+        """Initialize log generator parameters and validate encoding/newline options."""
         self.dir_path = os.fspath(dir_path)
         self.filename = filename
         self.encoding = encoding
@@ -25,14 +26,17 @@ class LogGenerator:
 
     @property
     def file_path(self):
+        """Return absolute path to the target log file."""
         return os.path.join(self.dir_path, self.filename)
 
     def _encode(self, text):
+        """Encode text according to configured log encoding."""
         if self.encoding == "ansi":
             return text.encode("latin-1", errors="replace")
         return text.encode("utf-16-le")
 
     def _regular_line_bytes(self, line_num, line_size_range):
+        """Build one regular log line padded to a randomized target size."""
         min_size, max_size = line_size_range
         prefix = f"{line_num} {self.filename}: This is line {line_num}, payload "
         base_line = prefix + "======" + self.line_ending
@@ -55,10 +59,12 @@ class LogGenerator:
         return self._encode(line)
 
     def _pattern_line_bytes(self, line_num, custom_pattern):
+        """Build one log line containing the requested pattern payload."""
         line = custom_pattern + self.line_ending
         return self._encode(line)
 
     def generate_streaming(self, max_size_bytes, line_size_range=(100, 512), include_bom=None):
+        """Generate log content incrementally until file size budget is reached."""
         os.makedirs(self.dir_path, exist_ok=True)
         if include_bom is not None:
             self.include_bom = include_bom
@@ -89,6 +95,7 @@ class LogGenerator:
                 f.write(b"\x00" * remaining)
 
     def generate(self, max_size_bytes, line_size_range=(100, 512), tail_zeros_cnt=0, custom_pattern=None, pattern_pos="middle", include_bom=None):
+        """Generate a bounded log file and optionally inject a pattern line."""
         os.makedirs(self.dir_path, exist_ok=True)
         if include_bom is not None:
             self.include_bom = include_bom
@@ -141,10 +148,12 @@ class LogGenerator:
                 f.write(b"\x00" * tail_zeros_cnt)
 
 def normalize_exit_code(code):
+    """Normalize process return code to signed 32-bit semantics on Windows."""
     return ctypes.c_int32(code).value
 
 
 def _decode_stdout(stdout_bytes, encoding, return_code):
+    """Decode process stdout according to success/error output contract."""
     # On success (0), stdout contains the matched record in requested log encoding.
     # On non-zero codes, stdout contains diagnostics printed as ordinary narrow text.
     if return_code == 0:
@@ -155,6 +164,7 @@ def _decode_stdout(stdout_bytes, encoding, return_code):
 
 
 def run_binary(binary_path, dir_path, encoding, pattern, verbose=True, full_output=False):
+    """Run the binary with standard required arguments and decode stdout."""
     completed = subprocess.run(
         [
             os.fspath(binary_path),
@@ -223,6 +233,7 @@ def run_binary_with_metrics(
     stdout_chunks: list[bytes] = []
 
     def _read_stdout():
+        """Read child process stdout continuously to avoid pipe deadlock."""
         assert proc.stdout is not None
         while True:
             data = proc.stdout.read(65536)

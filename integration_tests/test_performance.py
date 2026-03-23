@@ -14,6 +14,7 @@ BINARY_PATH = os.path.abspath(
 
 
 def _write_realistic_log_file(path, size_bytes, seed):
+    """Generate an ANSI log file with realistic line distribution and target size."""
     os.makedirs(path.parent, exist_ok=True)
 
     random.seed(seed)
@@ -30,6 +31,7 @@ def _write_realistic_log_file(path, size_bytes, seed):
 
 
 def _write_single_line_log_file(path, size_bytes, pattern, pattern_position):
+    """Create a large single-line ANSI file with pattern at a controlled position."""
     if pattern_position not in ("start", "middle", "end"):
         raise ValueError("pattern_position must be one of: 'start', 'middle', 'end'")
 
@@ -67,12 +69,14 @@ def _write_single_line_log_file(path, size_bytes, pattern, pattern_position):
 
 
 def _date_filename(index):
+    """Return deterministic YYYYMMDD.log name by offset from a fixed base date."""
     base = date(2020, 1, 1)
     current = base + timedelta(days=index)
     return current.strftime("%Y%m%d") + ".log"
 
 
 def _scenario_sizes(scenario):
+    """Map benchmark scenario id to a list of file sizes in bytes."""
     mib = 1024 * 1024
     gib = 1024 * mib
 
@@ -88,6 +92,7 @@ def _scenario_sizes(scenario):
 
 
 def _require_benchmark_fixture(request) -> Any:
+    """Return pytest-benchmark fixture or skip when plugin is unavailable."""
     try:
         return request.getfixturevalue("benchmark")
     except pytest.FixtureLookupError:
@@ -129,6 +134,7 @@ def test_performance_benchmark(tmp_path, scenario, pattern_chunk_size_mb, reques
     performance_rounds = request.config.getoption("--performance-rounds")
 
     def _run_once():
+        """Execute one full benchmark scan and collect telemetry metadata."""
         returncode, stdout, metrics = run_binary_with_metrics(
             binary_path=BINARY_PATH,
             dir_path=logs_dir,
@@ -194,6 +200,7 @@ def test_single_line_record_boundary_benchmark(tmp_path, byte_chunk_size_mb, req
     mib = 1024 * 1024
 
     def _run_once():
+        """Execute one single-line benchmark run and attach metric extras."""
         returncode, stdout, metrics = run_binary_with_metrics(
             binary_path=BINARY_PATH,
             dir_path=logs_dir,

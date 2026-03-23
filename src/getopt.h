@@ -3,6 +3,9 @@
 #include <cstring>
 #include <string>
 
+/**
+ * @brief Minimal GNU-like long option descriptor used by getopt_long.
+ */
 struct option {
     const char* name;
     int has_arg;
@@ -19,6 +22,20 @@ inline int optind = 1;
 inline int opterr = 1;
 inline int optopt = 0;
 
+/**
+ * @brief Parse one GNU-style long option from argv.
+ *
+ * Supported forms are --name and --name=value. For required arguments,
+ * the value can be passed either with '=' or as the next argv token.
+ *
+ * @param argc Number of argv entries.
+ * @param argv Argument vector.
+ * @param Unused short-options string, kept for compatibility.
+ * @param longopts Null-terminated table of supported long options.
+ * @param longindex Optional output index of the matched option.
+ * @return Option value, 0 when option sets a flag, -1 when parsing ends,
+ *         or '?' on parse error / unknown option.
+ */
 inline int getopt_long(int argc,
                        char* const argv[],
                        const char*,

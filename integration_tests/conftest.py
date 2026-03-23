@@ -2,6 +2,7 @@ import pytest
 
 
 def pytest_addoption(parser):
+    """Register custom command-line options for test selection and tuning."""
     parser.addoption(
         "--run-slow",
         action="store_true",
@@ -43,12 +44,14 @@ def pytest_addoption(parser):
 
 
 def pytest_configure(config):
+    """Register custom markers used by this test suite."""
     config.addinivalue_line("markers", "slow: mark test as slow (skipped by default)")
     config.addinivalue_line("markers", "fuzz: mark test as fuzz (skipped by default)")
     config.addinivalue_line("markers", "performance: mark test as performance benchmark (skipped by default)")
 
 
 def pytest_runtest_setup(item):
+    """Validate CLI option combinations before each test is executed."""
     if item.config.getoption("--fuzz-attempts") <= 0:
         raise pytest.UsageError("--fuzz-attempts must be > 0")
 
@@ -60,6 +63,7 @@ def pytest_runtest_setup(item):
 
 
 def pytest_collection_modifyitems(config, items):
+    """Apply marker-based skipping rules according to CLI options."""
     run_slow = config.getoption("--run-slow")
     run_fuzz = config.getoption("--run-fuzz")
     fuzz_only = config.getoption("--fuzz-only")

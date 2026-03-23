@@ -13,6 +13,7 @@ BINARY_PATH = os.path.abspath(
 
 
 def _write_sparse_zero_file(path, size_bytes):
+    """Create a sparse file logically filled with zeros up to size_bytes."""
     with open(path, "wb") as handle:
         if size_bytes > 0:
             handle.seek(size_bytes - 1)
@@ -20,6 +21,7 @@ def _write_sparse_zero_file(path, size_bytes):
 
 
 def _write_random_binary_file(path, size_bytes, seed):
+    """Write deterministic pseudo-random binary payload for fuzz-like inputs."""
     rng = random.Random(seed)
     data = bytes(rng.getrandbits(8) for _ in range(size_bytes))
     path.write_bytes(data)

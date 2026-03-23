@@ -37,7 +37,7 @@ protected:
     fs::path createUtf16LeFile(const std::string& name, const std::wstring& content) {
         fs::path filepath = tempDir_ / name;
         std::ofstream file(filepath, std::ios::binary);
-        //Add BOM for UTF-16 LE
+        // Add BOM for UTF-16 LE.
         file.put(static_cast<char>(0xFF));
         file.put(static_cast<char>(0xFE));
         for (wchar_t c : content) {
