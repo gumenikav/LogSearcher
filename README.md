@@ -21,14 +21,14 @@ It is optimized for large files and large directories by using memory-mapped I/O
 - `--encoding` (required): `ansi` or `utf16`
 - `--dir` (optional): path to log directory, default is `./logs`
 - `--pattern` (optional): search pattern, default is `Startup: MetaTrader 4 Server 4.00`
-- `--pattern-chunk-size` (optional, for testing only): backward pattern-search chunk size in MB, default is `2`
-- `--byte-chunk-size` (optional, for testing only): byte-boundary search chunk size in MB, default is `32`
 
 ### Exit codes
 
-- `0`: pattern found, matched record printed
-- `-1`: pattern not found
-- `-2`: error (invalid args, invalid directory, incompatible files only, runtime failure)
+- `0`: pattern found, matched record printed to stdout
+- `-1`: pattern not found, stdout is empty
+- `-2`: error (invalid args, invalid directory, incompatible files only, runtime failure), error message printed to stdout
+
+> **Note:** All output — both matched records and error messages — is written to stdout. Nothing is written to stderr.
 
 ### Usage examples
 
@@ -61,7 +61,7 @@ If your logs are already in `./logs` and contain the default pattern
 ### Requirements
 
 - CMake 3.15+
-- MSVC toolchain (Visual Studio with C++ build tools)
+- MSVC toolchain: Visual Studio 2019 (v142) or Visual Studio 2022 (v143) with C++ build tools
 - C++20 standard support (project is configured with `CMAKE_CXX_STANDARD 20`)
 - Internet access for first configure step (GoogleTest is fetched by CMake FetchContent)
 
@@ -194,8 +194,17 @@ Main coverage:
 
 Install dependencies:
 
+Python 3.8 or later is required.
+
 ```powershell
-pip install pytest pytest-benchmark psutil
+# Required
+pip install pytest
+
+# Optional: enables memory metrics in performance tests
+pip install psutil
+
+# Optional: required only for --performance-only benchmarks
+pip install pytest-benchmark
 ```
 
 Run default integration suite (slow/fuzz/performance skipped by default):
