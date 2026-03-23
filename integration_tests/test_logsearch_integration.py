@@ -194,6 +194,71 @@ def test_simple_match(tmp_path, encoding, pattern_pos, include_bom):
 
 
 @pytest.mark.parametrize(
+    "encoding, include_bom",
+    [
+        ("ansi", None),
+        ("utf16", True),
+        ("utf16", False),
+    ],
+    ids=["ansi", "utf16_with_bom", "utf16_without_bom"],
+)
+def test_multiple_matching_lines_returns_last(tmp_path, encoding, include_bom):
+    """What: verifies extraction when a single file contains multiple matching lines.
+
+    Why: backward search must return the most recent matching record, not the first one.
+
+    How: writes one log file with three distinct lines containing the same pattern and
+    asserts that stdout equals the third (last) line.
+    """
+    logs_dir = tmp_path / "logs"
+    logs_dir.mkdir(parents=True, exist_ok=True)
+
+    pattern = "Startup: MetaTrader 4 Server 4.00"
+    matching_lines = [
+        f"FIRST {pattern} line",
+        f"SECOND {pattern} line",
+        f"THIRD {pattern} line",
+    ]
+    noise_lines = [
+        "INFO: heartbeat=ok",
+        "WARN: reconnect attempt #2",
+        "DEBUG: payload=7F00AA55",
+        "TRACE: rotation checkpoint",
+    ]
+
+    content_lines = [
+        noise_lines[0],
+        matching_lines[0],
+        noise_lines[1],
+        matching_lines[1],
+        noise_lines[2],
+        matching_lines[2],
+        noise_lines[3],
+    ]
+    content_text = "\r\n".join(content_lines) + "\r\n"
+    file_path = logs_dir / "20260101.log"
+
+    if encoding == "ansi":
+        file_path.write_bytes(content_text.encode("latin-1"))
+    else:
+        encoded = content_text.encode("utf-16-le")
+        if include_bom:
+            encoded = b"\xFF\xFE" + encoded
+        file_path.write_bytes(encoded)
+
+    returncode, stdout = run_binary(
+        binary_path=BINARY_PATH,
+        dir_path=logs_dir,
+        encoding=encoding,
+        pattern=pattern,
+        verbose=True,
+    )
+
+    assert returncode == 0
+    assert stdout == matching_lines[-1]
+
+
+@pytest.mark.parametrize(
     "encoding,line_ending",
     [
         ("ansi", "\n"),

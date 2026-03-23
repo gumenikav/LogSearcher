@@ -147,6 +147,54 @@ class LogGenerator:
             if tail_zeros_cnt > 0:
                 f.write(b"\x00" * tail_zeros_cnt)
 
+def generate_logs_from_specs(
+    dir_path,
+    encoding,
+    file_specs,
+    line_size_range=(100, 512),
+    include_bom=True,
+):
+    """Generate multiple log files from (filename, size_bytes, tail_zeros_cnt) tuples.
+
+    Args:
+        dir_path: Directory where files will be generated.
+        encoding: Log encoding, either "ansi" or "utf16".
+        file_specs: Iterable of tuples (filename, max_size_bytes, tail_zeros_cnt).
+        line_size_range: Min/max generated line size in bytes used by LogGenerator.
+        include_bom: Whether UTF-16 files should include BOM.
+
+    Returns:
+        List of generated file paths.
+    """
+    generated_paths = []
+
+    for spec in file_specs:
+        if len(spec) != 3:
+            raise ValueError("Each file spec must be a tuple: (filename, max_size_bytes, tail_zeros_cnt)")
+
+        filename, max_size_bytes, tail_zeros_cnt = spec
+
+        if max_size_bytes < 0:
+            raise ValueError(f"max_size_bytes must be >= 0 for file '{filename}'")
+        if tail_zeros_cnt < 0:
+            raise ValueError(f"tail_zeros_cnt must be >= 0 for file '{filename}'")
+
+        generator = LogGenerator(
+            dir_path=dir_path,
+            filename=filename,
+            encoding=encoding,
+            include_bom=include_bom,
+        )
+        generator.generate(
+            max_size_bytes=max_size_bytes,
+            line_size_range=line_size_range,
+            tail_zeros_cnt=tail_zeros_cnt,
+        )
+        generated_paths.append(generator.file_path)
+
+    return generated_paths
+
+
 def normalize_exit_code(code):
     """Normalize process return code to signed 32-bit semantics on Windows."""
     return ctypes.c_int32(code).value
